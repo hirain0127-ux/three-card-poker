@@ -1,10 +1,18 @@
 import {
   SQUEEZE_CATCH_PAUSE_MS,
   SQUEEZE_CATCH_RATIO,
+  SQUEEZE_FLING_MIN_DISTANCE,
   SQUEEZE_FLING_VELOCITY,
+  SQUEEZE_FLING_WINDOW_MS,
   SQUEEZE_MAX_PEEK_RATIO,
 } from '../config/game';
 
+/**
+ * first：只有第一張在動，露出第二張。
+ * catch：剛看到第二張的數字，短暫卡住。
+ * second：第一、二張一起動，露出第三張。
+ * done：咪牌結束。
+ */
 export type SqueezeStage = 'first' | 'catch' | 'second' | 'done';
 
 export interface SqueezeConfig {
@@ -12,42 +20,39 @@ export interface SqueezeConfig {
   catchRatio: number;
   maxPeekRatio: number;
   catchPauseMs: number;
-  flingVelocity: number;
 }
 
 export interface SqueezeState {
+  /** 第一張離開原位的距離。 */
   card1X: number;
+  /** 第二張離開原位的距離。第三張永遠不動。 */
   card2X: number;
   stage: SqueezeStage;
   catchStartedAt: number | null;
   catchTriggered: boolean;
-  gap: number;
 }
 
 export const DEFAULT_SQUEEZE_CONFIG: SqueezeConfig = {
-  cardWidth: 300,
+  cardWidth: 450,
   catchRatio: SQUEEZE_CATCH_RATIO,
   maxPeekRatio: SQUEEZE_MAX_PEEK_RATIO,
   catchPauseMs: SQUEEZE_CATCH_PAUSE_MS,
-  flingVelocity: SQUEEZE_FLING_VELOCITY,
 };
 
 export function createSqueezeState(): SqueezeState {
-  return {
-    card1X: 0,
-    card2X: 0,
-    stage: 'first',
-    catchStartedAt: null,
-    catchTriggered: false,
-    gap: 0,
-  };
+  return { card1X: 0, card2X: 0, stage: 'first', catchStartedAt: null, catchTriggered: false };
 }
 
+/** 第二、三張目前露出的左側寬度。 */
 export function peekWidth(state: SqueezeState): { second: number; third: number } {
   return {
     second: Math.max(0, state.card1X - state.card2X),
     third: Math.max(0, state.card2X),
   };
+}
+
+export function isFullyPeeked(state: SqueezeState, config: SqueezeConfig = DEFAULT_SQUEEZE_CONFIG): boolean {
+  return state.stage === 'second' && state.card2X >= config.cardWidth * config.catchRatio;
 }
 
 export function tickSqueeze(
@@ -58,83 +63,76 @@ export function tickSqueeze(
   if (state.stage !== 'catch' || state.catchStartedAt === null) {
     return state;
   }
-  if (now - state.catchStartedAt < config.catchPauseMs) {
-    return state;
-  }
-  return {
-    ...state,
-    stage: 'second',
-  };
+  return now - state.catchStartedAt < config.catchPauseMs ? state : { ...state, stage: 'second' };
 }
 
+/** 手指移動 deltaX。可以往回推；放手不需要處理，牌會停在原處。 */
 export function dragSqueeze(
   state: SqueezeState,
   deltaX: number,
-  velocityX: number,
   now: number,
   config: SqueezeConfig = DEFAULT_SQUEEZE_CONFIG,
 ): SqueezeState {
   const current = tickSqueeze(state, now, config);
-  if (current.stage === 'done') {
-    return current;
-  }
-  if (velocityX >= config.flingVelocity && deltaX > 8) {
-    return finishSqueeze(current, config);
-  }
-  if (current.stage === 'catch') {
+  if (current.stage === 'done' || current.stage === 'catch') {
     return current;
   }
 
-  const maxPeek = config.cardWidth * config.maxPeekRatio;
   const catchAt = config.cardWidth * config.catchRatio;
+  const furthest = catchAt + config.cardWidth * config.maxPeekRatio;
+  const pull = Math.min(furthest, Math.max(0, current.card1X + deltaX));
 
-  if (current.stage === 'first') {
-    const nextX = clamp(current.card1X + deltaX, 0, maxPeek);
-    if (!current.catchTriggered && nextX >= catchAt) {
-      return {
-        card1X: catchAt,
-        card2X: 0,
-        stage: 'catch',
-        catchStartedAt: now,
-        catchTriggered: true,
-        gap: catchAt,
-      };
-    }
-    return {
-      ...current,
-      card1X: nextX,
-      card2X: 0,
-    };
+  if (!current.catchTriggered && pull >= catchAt) {
+    return { card1X: catchAt, card2X: 0, stage: 'catch', catchStartedAt: now, catchTriggered: true };
   }
-
-  const nextCard2 = clamp(current.card2X + deltaX, 0, maxPeek);
+  // 超過卡點之後，第二張黏著第一張走，兩張的錯位固定不變。
   return {
     ...current,
-    card2X: nextCard2,
-    card1X: nextCard2 + current.gap,
-    stage: 'second',
+    card1X: pull,
+    card2X: Math.max(0, pull - catchAt),
+    stage: pull >= catchAt ? 'second' : 'first',
   };
 }
 
-export function releaseSqueeze(state: SqueezeState): SqueezeState {
-  return state;
+export function finishSqueeze(state: SqueezeState): SqueezeState {
+  return { ...state, stage: 'done', catchStartedAt: null };
 }
 
-export function finishSqueeze(
-  state: SqueezeState,
-  config: SqueezeConfig = DEFAULT_SQUEEZE_CONFIG,
-): SqueezeState {
-  const spread = config.cardWidth * 0.42;
-  return {
-    card1X: spread * 2,
-    card2X: spread,
-    stage: 'done',
-    catchStartedAt: null,
-    catchTriggered: state.catchTriggered,
-    gap: spread,
-  };
-}
+/**
+ * 判斷放手時是不是快速往右滑。
+ * 看放手前一小段時間的平均速度，不看單一觸控事件：手機常把幾筆觸控合併送出，
+ * 單筆速度會虛高，慢慢拉也會被誤判成結束。
+ */
+export class FlingTracker {
+  private samples: Array<{ x: number; at: number }> = [];
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
+  constructor(
+    private readonly minVelocity = SQUEEZE_FLING_VELOCITY,
+    private readonly minDistance = SQUEEZE_FLING_MIN_DISTANCE,
+    private readonly windowMs = SQUEEZE_FLING_WINDOW_MS,
+  ) {}
+
+  start(x: number, at: number): void {
+    this.samples = [{ x, at }];
+  }
+
+  move(x: number, at: number): void {
+    this.samples.push({ x, at });
+    while (this.samples.length > 2 && at - this.samples[1]!.at > this.windowMs) {
+      this.samples.shift();
+    }
+  }
+
+  isFling(at: number): boolean {
+    const last = this.samples[this.samples.length - 1];
+    const recent = this.samples.filter((sample) => at - sample.at <= this.windowMs);
+    const first = recent[0];
+    if (!last || !first || recent.length < 2) {
+      return false;
+    }
+    const distance = last.x - first.x;
+    // 時間至少算一格畫面，避免兩筆同時送達時除以零
+    const elapsed = Math.max(16, at - first.at);
+    return distance >= this.minDistance && distance / elapsed >= this.minVelocity;
+  }
 }

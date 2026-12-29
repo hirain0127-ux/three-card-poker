@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from './config/game';
 import { GameScene } from './scenes/GameScene';
 import { RulesScene } from './scenes/RulesScene';
+import { RENDER_SCALE, installSharpText } from './ui/hiDpi';
 import './style.css';
 
 const seedParam = new URLSearchParams(window.location.search).get('seed');
@@ -9,13 +10,14 @@ const seed = seedParam !== null && seedParam !== '' ? Number(seedParam) : undefi
 
 async function boot(): Promise<void> {
   try {
-    const face = new FontFace('Rye', 'url(/fonts/Rye-Regular.ttf)');
+    const face = new FontFace('Rye', 'url(fonts/Rye-Regular.ttf)');
     await face.load();
     document.fonts.add(face);
   } catch {
     // 字型載入失敗時改用後備襯線字。
   }
 
+  installSharpText();
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
@@ -23,8 +25,8 @@ async function boot(): Promise<void> {
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
-      width: GAME_WIDTH,
-      height: GAME_HEIGHT,
+      width: GAME_WIDTH * RENDER_SCALE,
+      height: GAME_HEIGHT * RENDER_SCALE,
     },
     scene: [GameScene, RulesScene],
   });

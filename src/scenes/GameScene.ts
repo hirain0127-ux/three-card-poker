@@ -5,10 +5,6 @@ import {
   JACKPOT_WAGER,
   JP_SENSOR_RADIUS,
   SPOT_CHIP_SIZE,
-  SQUEEZE_CATCH_PAUSE_MS,
-  SQUEEZE_CATCH_RATIO,
-  SQUEEZE_FLING_VELOCITY,
-  SQUEEZE_MAX_PEEK_RATIO,
   WESTERN_FONT,
   formatAmount,
   type ChipDenomination,
@@ -21,14 +17,6 @@ import {
 } from '../config/payouts';
 import { readBankroll, writeBankroll } from '../game/bankroll';
 import { ThreeCardPokerSession } from '../game/session';
-import {
-  createSqueezeState,
-  dragSqueeze,
-  finishSqueeze,
-  releaseSqueeze,
-  tickSqueeze,
-  type SqueezeState,
-} from '../game/squeeze';
 import { cardBackTextureKey } from '../game/cardBack';
 import { jackpotSensorLook } from '../game/jackpotSensor';
 import { readRevealMode, writeRevealMode, type RevealMode } from '../game/squeezeSettings';
@@ -42,11 +30,15 @@ import {
   CARD_DISPLAY_WIDTH,
   cardTextureKey,
   ensureCardTextures,
+  ensureLargeCardTexture,
+  releaseLargeCardTextures,
 } from '../ui/cards';
 import { breakdownAmount, chipTextureKey, ensureChipTextures } from '../ui/chips';
 import { signedAmount } from '../ui/format';
 import { addArcPrint, addFeltPrint } from '../ui/feltPrint';
-import { drawLeftHandBack, drawLeftThumb, drawRightHandBack, drawRightThumb } from '../ui/hands';
+import { preloadHands } from '../ui/hands';
+import { fitCamera } from '../ui/hiDpi';
+import { SqueezeView } from '../ui/squeezeView';
 import { ensureTableTextures } from '../ui/tableArt';
 import {
   ANTE_SPOT,
@@ -115,23 +107,7 @@ export class GameScene extends Phaser.Scene {
   private revealMode: RevealMode = 'squeeze';
   private cardsRevealed = true;
   private revealModeButton!: ButtonHandle;
-  private squeezeOverlay!: Phaser.GameObjects.Container;
-  private squeezeCardImages: Phaser.GameObjects.Image[] = [];
-  private squeezeLeftHand!: Phaser.GameObjects.Image;
-  private squeezeLeftThumb!: Phaser.GameObjects.Image;
-  private squeezeRightHand!: Phaser.GameObjects.Image;
-  private squeezeRightThumb!: Phaser.GameObjects.Image;
-  private squeezeState: SqueezeState = createSqueezeState();
-  private squeezeDragging = false;
-  private squeezeLastX = 0;
-  private squeezeLastTime = 0;
-  private squeezeStartX = 0;
-  private squeezeStartTime = 0;
-  private squeezeVelocity = 0;
-  private readonly squeezeCardWidth = 300;
-  private readonly squeezeCardHeight = 420;
-  private readonly squeezeOriginX = 332;
-  private readonly squeezeOriginY = 620;
+  private squeeze?: SqueezeView;
 
   constructor() {
     super('game');
@@ -147,13 +123,17 @@ export class GameScene extends Phaser.Scene {
     this.cardsRevealed = true;
   }
 
+  preload(): void {
+    preloadHands(this);
+  }
+
   create(): void {
+    fitCamera(this);
     this.cameras.main.setBackgroundColor('#2a1214');
     ensureChipTextures(this);
     ensureTableTextures(this);
     ensureCardTextures(this);
     ensureButtonTextures(this);
-    this.ensureHandTextures();
     this.drawTable();
     this.buildHud();
     this.buildCards();
@@ -164,7 +144,14 @@ export class GameScene extends Phaser.Scene {
     this.buildPayoutOverlay();
     this.buildJackpotOverlay();
     this.buildInspectOverlay();
-    this.buildSqueezeOverlay();
+    this.squeeze = new SqueezeView(this, {
+      table: { x: 360, y: 528 },
+      tableGap: 12,
+      onDone: () => {
+        this.cardsRevealed = true;
+        this.refresh();
+      },
+    });
     this.unsubscribeJackpot = subscribeJackpot(() => this.refresh());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unsubscribeJackpot?.();
@@ -243,16 +230,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildHud(): void {
-    addCasinoLabel(this, 360, 34, 'HB POKER CLUB', 18, '#f0d48a');
-    addCasinoLabel(this, 360, 52, 'Three Card Poker', 22, '#f6e7c1');
+    addCasinoLabel(this, 360, 37, 'HB POKER CLUB', 18, '#f0d48a');
+    addCasinoLabel(this, 360, 59, 'Three Card Poker', 22, '#f6e7c1');
     this.bankrollText = addLabel(this, 48, 84, '', 20, '#f7f1de', 0);
     this.poolText = addLabel(this, 360, 84, '', 18, '#ffe08a');
-    addButton(this, 500, 40, 88, 38, '賠率', () => this.payoutOverlay.setVisible(true), 'hud');
-    addButton(this, 590, 40, 88, 38, '規則', () => {
+    addButton(this, 502, 44, 78, 38, '賠率', () => this.payoutOverlay.setVisible(true), 'hud');
+    addButton(this, 586, 44, 78, 38, '規則', () => {
       this.scene.pause();
       this.scene.launch('rules');
     }, 'hud');
-    addButton(this, 680, 40, 88, 38, '重置', () => {
+    addButton(this, 670, 44, 78, 38, '重置', () => {
       this.session.resetChips();
       this.jackpotOverlay.setVisible(false);
       this.refresh();
@@ -267,7 +254,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildCards(): void {
-    addCasinoLabel(this, 360, 224, '莊家 DEALER', 14, '#f4efe4');
+    addCasinoLabel(this, 360, 214, '莊家 DEALER', 14, '#f4efe4');
     this.dealerCardsLayer = this.add.container(360, 292);
     this.dealerHandText = addLabel(this, 360, 432, '', 15, '#f7f1de');
     this.communityLabel = addLabel(this, 128, 604, 'JP CARDS', 12, '#f4efe4');
@@ -275,13 +262,13 @@ export class GameScene extends Phaser.Scene {
     this.jpCardFrames = this.add.container(0, 0);
     this.jpCardFrames.setVisible(false);
     this.communityLayer = this.add.container(128, 658);
-    addCasinoLabel(this, 360, 456, '玩家 PLAYER', 14, '#f4efe4');
+    addCasinoLabel(this, 360, 449, '玩家 PLAYER', 14, '#f4efe4');
     this.playerCardsLayer = this.add.container(360, 528);
-    this.playerHandText = addLabel(this, 360, 604, '', 15, '#f7f1de');
+    this.playerHandText = addLabel(this, 360, 603, '', 15, '#f7f1de');
   }
 
   private buildBets(): void {
-    this.jpSensorGlow = this.add.circle(360, 658, JP_SENSOR_RADIUS + 12, 0xff3b30, 0);
+    this.jpSensorGlow = this.add.circle(360, 658, JP_SENSOR_RADIUS + 5, 0xff3b30, 0);
     this.jpSensor = this.add
       .image(360, 658, 'jp-sensor-dark')
       .setDisplaySize(JP_SENSOR_RADIUS * 2, JP_SENSOR_RADIUS * 2);
@@ -519,15 +506,8 @@ export class GameScene extends Phaser.Scene {
     this.refresh();
   }
 
-  update(time: number): void {
-    if (!this.squeezeOverlay?.visible || this.squeezeState.stage !== 'catch') {
-      return;
-    }
-    const next = tickSqueeze(this.squeezeState, performance.now(), this.squeezeConfig());
-    void time;
-    if (next.stage !== this.squeezeState.stage) {
-      this.squeezeState = next;
-    }
+  update(): void {
+    this.squeeze?.update();
   }
 
   private onStart(): void {
@@ -600,7 +580,10 @@ export class GameScene extends Phaser.Scene {
     const snap = this.session.snapshot();
     if (snap.phase === 'betting') {
       this.cardsRevealed = true;
-      this.squeezeOverlay?.setVisible(false);
+      this.squeeze?.hide();
+      this.inspectOverlay?.setVisible(false);
+      this.inspectImage?.setTexture(this.cardBackKey);
+      releaseLargeCardTextures(this);
       this.jpAccepting = false;
       this.displayedPool = null;
       this.jpCardsFaceUp = false;
@@ -815,9 +798,12 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    const panel = this.add.rectangle(360, 1044, 664, 284, 0x071910, 1).setStrokeStyle(2, 0xd4b15a);
+    const panel = this.add.graphics();
+    panel.fillStyle(0x071910, 0.95).fillRoundedRect(28, 820, 664, 372, 16);
+    panel.lineStyle(2, 0xd4b15a, 1).strokeRoundedRect(28, 820, 664, 372, 16);
+    panel.lineStyle(1, 0xd4b15a, 0.5).lineBetween(56, 1112, 664, 1112);
     const title = this.add
-      .text(360, 918, '本局結算', {
+      .text(360, 846, '本局結算', {
         fontFamily: FONT_FAMILY,
         fontSize: '22px',
         color: '#f4d27a',
@@ -833,39 +819,28 @@ export class GameScene extends Phaser.Scene {
       { label: '6-Card Bonus', bet: settlement.sixCard },
     ];
     rows.forEach((row, index) => {
-      this.addSettleRow(942 + index * 20, row.label, row.bet, row.skipped);
+      this.addSettleRow(882 + index * 26, row.label, row.bet, row.skipped);
     });
 
-    let extraY = 1048;
+    let extraY = 1030;
     if (settlement.sixCardHand) {
       const caption = this.add
-        .text(52, extraY, `6 Card 最佳五張  ${formatHand5(settlement.sixCardHand)}`, {
+        .text(56, extraY, `6 Card 最佳五張  ${formatHand5(settlement.sixCardHand)}`, {
           fontFamily: FONT_FAMILY,
           fontSize: '16px',
           color: '#f7f1de',
         })
         .setOrigin(0, 0.5);
       this.settlePanel.add(caption);
-      this.addMiniCards(settlement.sixCardHand.cards, 392, extraY, 32);
-      extraY += 40;
+      this.addMiniCards(settlement.sixCardHand.cards, 400, extraY, 32);
+      extraY += 52;
     }
 
     if (snap.jackpotPending) {
       this.addSettleAmountRow(extraY, 'JP  開牌中', 0, true);
-      extraY += 28;
     } else if (snap.jackpot?.wagered) {
       const jpCards = [...snap.playerCards, ...snap.communityCards];
-      const caption = this.add
-        .text(52, extraY, 'JP 牌型：玩家 3 張 + JP 2 張', {
-          fontFamily: FONT_FAMILY,
-          fontSize: '16px',
-          color: '#f7f1de',
-        })
-        .setOrigin(0, 0.5);
-      this.settlePanel.add(caption);
-      extraY += 28;
-      this.addMiniCards(jpCards, 68, extraY, 26);
-      extraY += 36;
+      this.addMiniCards(jpCards, 400, extraY, 32);
       const jpNet = snap.jackpot.net;
       const jpLabel = snap.jackpot.foldedOut
         ? `棄牌不賠  ${snap.jackpot.hand ? formatHand5(snap.jackpot.hand) : ''}`
@@ -873,15 +848,13 @@ export class GameScene extends Phaser.Scene {
           ? formatHand5(snap.jackpot.hand)
           : '';
       this.addSettleAmountRow(extraY, `JP  ${jpLabel}`, jpNet);
-      extraY += 28;
     } else {
       this.addSettleAmountRow(extraY, 'JP  未參加', 0, true);
-      extraY += 28;
     }
 
     const total = settlement.mainNet + (snap.jackpotPending ? 0 : (snap.jackpot?.net ?? 0));
     const totalText = this.add
-      .text(360, 1142, `本局合計  ${signedAmount(total)}`, {
+      .text(360, 1152, `本局合計  ${signedAmount(total)}`, {
         fontFamily: FONT_FAMILY,
         fontSize: '28px',
         color: total > 0 ? '#8fdf9a' : total < 0 ? '#ff8a80' : '#f4e4b3',
@@ -1067,168 +1040,10 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private ensureHandTextures(): void {
-    if (!this.textures.exists('hand-left-back')) {
-      this.textures.addCanvas('hand-left-back', drawLeftHandBack());
-    }
-    if (!this.textures.exists('hand-left-thumb')) {
-      this.textures.addCanvas('hand-left-thumb', drawLeftThumb());
-    }
-    if (!this.textures.exists('hand-right-back')) {
-      this.textures.addCanvas('hand-right-back', drawRightHandBack());
-    }
-    if (!this.textures.exists('hand-right-thumb')) {
-      this.textures.addCanvas('hand-right-thumb', drawRightThumb());
-    }
-  }
-
-  private buildSqueezeOverlay(): void {
-    const dim = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.78).setInteractive();
-    this.squeezeCardImages = [2, 1, 0].map((index) =>
-      this.add
-        .image(this.squeezeOriginX, this.squeezeOriginY, this.cardBackKey)
-        .setDisplaySize(this.squeezeCardWidth, this.squeezeCardHeight)
-        .setData('cardIndex', index)
-        .setInteractive({ useHandCursor: true }),
-    );
-    this.squeezeLeftHand = this.add.image(0, 0, 'hand-left-back').setDisplaySize(320, 372);
-    this.squeezeRightHand = this.add.image(0, 0, 'hand-right-back').setDisplaySize(168, 280);
-    this.squeezeLeftThumb = this.add.image(0, 0, 'hand-left-thumb').setDisplaySize(168, 78);
-    this.squeezeRightThumb = this.add.image(0, 0, 'hand-right-thumb').setDisplaySize(86, 168);
-    const hint = addLabel(this, 360, 1040, '往右慢慢拉；快速右滑結束咪牌', 18, '#f4e4b3');
-    const openAll = addButton(this, 360, 1120, 200, 56, '全部打開', () => this.completeSqueeze(), 'close');
-    this.squeezeOverlay = this.add.container(0, 0, [
-      dim,
-      this.squeezeLeftHand,
-      this.squeezeRightHand,
-      ...this.squeezeCardImages,
-      this.squeezeLeftThumb,
-      this.squeezeRightThumb,
-      hint,
-      openAll.container,
-    ]);
-    this.squeezeOverlay.setDepth(50);
-    this.squeezeOverlay.setVisible(false);
-
-    const beginDrag = (pointer: Phaser.Input.Pointer) => {
-      this.squeezeDragging = true;
-      this.squeezeLastX = pointer.x;
-      this.squeezeLastTime = performance.now();
-      this.squeezeStartX = pointer.x;
-      this.squeezeStartTime = performance.now();
-      this.squeezeVelocity = 0;
-    };
-    dim.on('pointerdown', beginDrag);
-    this.squeezeCardImages.forEach((image) => image.on('pointerdown', beginDrag));
-    this.squeezeLeftHand.setInteractive();
-    this.squeezeLeftThumb.setInteractive();
-    this.squeezeRightHand.setInteractive();
-    this.squeezeRightThumb.setInteractive();
-    this.squeezeLeftHand.on('pointerdown', beginDrag);
-    this.squeezeLeftThumb.on('pointerdown', beginDrag);
-    this.squeezeRightHand.on('pointerdown', beginDrag);
-    this.squeezeRightThumb.on('pointerdown', beginDrag);
-    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      if (!this.squeezeDragging || !this.squeezeOverlay.visible) {
-        return;
-      }
-      const now = performance.now();
-      const dt = Math.max(1, now - this.squeezeLastTime);
-      const dx = pointer.x - this.squeezeLastX;
-      this.squeezeVelocity = dx / dt;
-      this.squeezeState = dragSqueeze(
-        this.squeezeState,
-        dx,
-        this.squeezeVelocity,
-        now,
-        this.squeezeConfig(),
-      );
-      if (this.squeezeState.catchTriggered && this.squeezeState.stage === 'catch') {
-        this.pulseCatch();
-      }
-      this.squeezeLastX = pointer.x;
-      this.squeezeLastTime = now;
-      this.layoutSqueezeCards();
-      if (this.squeezeState.stage === 'done') {
-        this.completeSqueeze();
-      }
-    });
-    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-      if (!this.squeezeDragging) {
-        return;
-      }
-      this.squeezeDragging = false;
-      const elapsed = Math.max(1, performance.now() - this.squeezeStartTime);
-      const flingVelocity = Math.max(this.squeezeVelocity, (pointer.x - this.squeezeStartX) / elapsed);
-      const flicked = pointer.x - this.squeezeStartX > 90 && elapsed < 280;
-      if ((flingVelocity >= SQUEEZE_FLING_VELOCITY || flicked) && pointer.x - this.squeezeStartX > 24) {
-        this.squeezeState = finishSqueeze(this.squeezeState, this.squeezeConfig());
-        this.completeSqueeze();
-        return;
-      }
-      this.squeezeState = releaseSqueeze(this.squeezeState);
-      this.layoutSqueezeCards();
-    });
-  }
-
-  private squeezeConfig() {
-    return {
-      cardWidth: this.squeezeCardWidth,
-      catchRatio: SQUEEZE_CATCH_RATIO,
-      maxPeekRatio: SQUEEZE_MAX_PEEK_RATIO,
-      catchPauseMs: SQUEEZE_CATCH_PAUSE_MS,
-      flingVelocity: SQUEEZE_FLING_VELOCITY,
-    };
-  }
-
   private openSqueeze(cards: readonly Card[]): void {
-    if (this.revealMode !== 'squeeze' || cards.length !== 3) {
-      return;
+    if (this.revealMode === 'squeeze') {
+      this.squeeze?.open(cards);
     }
-    this.squeezeState = createSqueezeState();
-    this.catchPulsed = false;
-    this.squeezeCardImages.forEach((image, drawIndex) => {
-      const card = cards[2 - drawIndex];
-      image.setTexture(cardTextureKey(card));
-      image.setDisplaySize(this.squeezeCardWidth, this.squeezeCardHeight);
-    });
-    this.layoutSqueezeCards();
-    this.squeezeOverlay.setVisible(true);
-  }
-
-  private layoutSqueezeCards(): void {
-    const offsets = [0, this.squeezeState.card2X, this.squeezeState.card1X];
-    this.squeezeCardImages.forEach((image, drawIndex) => {
-      image.setPosition(this.squeezeOriginX + offsets[drawIndex], this.squeezeOriginY);
-    });
-    const left = this.squeezeOriginX - this.squeezeCardWidth / 2;
-    const right = this.squeezeOriginX + this.squeezeCardWidth / 2;
-    const bottom = this.squeezeOriginY + this.squeezeCardHeight / 2;
-    const push = this.squeezeState.card1X;
-    this.squeezeLeftHand.setPosition(left + 18, bottom + 28);
-    this.squeezeLeftThumb.setPosition(left + 62, this.squeezeOriginY - 2);
-    this.squeezeRightHand.setPosition(right - 36 + push, this.squeezeOriginY + 70);
-    this.squeezeRightThumb.setPosition(right - 6 + push, this.squeezeOriginY - 18);
-  }
-
-  private catchPulsed = false;
-
-  private pulseCatch(): void {
-    if (this.catchPulsed) {
-      return;
-    }
-    this.catchPulsed = true;
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(30);
-    }
-    this.cameras.main.shake(80, 0.002);
-  }
-
-  private completeSqueeze(): void {
-    this.squeezeOverlay.setVisible(false);
-    this.squeezeDragging = false;
-    this.cardsRevealed = true;
-    this.refresh();
   }
 
   private createCard(x: number, y: number, card: Card, faceUp: boolean): Phaser.GameObjects.Container {
@@ -1241,7 +1056,7 @@ export class GameScene extends Phaser.Scene {
           this.openSqueeze(this.session.snapshot().playerCards);
           return;
         }
-        this.inspectImage.setTexture(key);
+        this.inspectImage.setTexture(ensureLargeCardTexture(this, card));
         this.inspectImage.setDisplaySize(460, 644);
         this.inspectOverlay.setVisible(true);
       });

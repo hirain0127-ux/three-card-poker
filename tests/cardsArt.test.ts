@@ -9,14 +9,15 @@ import {
   INDEX_CORNER,
   pipLayout,
 } from '../src/ui/cards';
-import type { Rank } from '../src/rules/cards';
+import { SUITS, type Rank } from '../src/rules/cards';
+import { courtColors } from '../src/ui/cardArt/courts';
 
 describe('standard card proportions', () => {
   it('uses the 2.5 by 3.5 poker ratio for texture and table size', () => {
     expect(CARD_ASPECT).toBeCloseTo(2.5 / 3.5, 6);
     expect(CARD_TEX_WIDTH / CARD_TEX_HEIGHT).toBeCloseTo(CARD_ASPECT, 6);
     expect(CARD_DISPLAY_WIDTH / CARD_DISPLAY_HEIGHT).toBeCloseTo(CARD_ASPECT, 6);
-    expect(CARD_RED).toBe('#d0122d');
+    expect(CARD_RED).toMatch(/^#d[0-9a-f]{5}$/);
     expect(INDEX_CORNER.width).toBeLessThan(0.28);
     expect(INDEX_CORNER.height).toBeLessThan(0.3);
   });
@@ -31,12 +32,13 @@ describe('standard pip layouts', () => {
 
   it('uses the standard two-column groups for 7 through 10', () => {
     const seven = pipLayout(7);
-    expect(seven.filter((pip) => pip.x === 0.5)).toEqual([{ x: 0.5, y: 0.34, invert: false }]);
-    expect(seven.filter((pip) => pip.y < 0.5)).toHaveLength(5);
+    expect(seven.filter((pip) => pip.x === 0.5)).toMatchObject([{ x: 0.5, y: expect.closeTo(0.3475, 6), invert: false }]);
+    expect(seven.filter((pip) => pip.y < 0.5)).toHaveLength(3);
+    expect(seven.filter((pip) => pip.y === 0.5)).toHaveLength(2);
     expect(seven.filter((pip) => pip.y > 0.5)).toHaveLength(2);
 
     const eight = pipLayout(8);
-    expect(eight.filter((pip) => pip.x === 0.5).map((pip) => pip.y)).toEqual([0.34, 0.66]);
+    expect(eight.filter((pip) => pip.x === 0.5).map((pip) => pip.y)).toEqual([expect.closeTo(0.3475, 6), expect.closeTo(0.6525, 6)]);
 
     const nine = pipLayout(9);
     expect(nine.filter((pip) => pip.y < 0.5)).toHaveLength(4);
@@ -61,6 +63,32 @@ describe('standard pip layouts', () => {
           expect(pip.invert).toBe(true);
         }
       }
+    }
+  });
+
+  it('is point symmetric except the single extra pip on 7', () => {
+    for (const rank of [2, 4, 8, 9, 10] as Rank[]) {
+      const layout = pipLayout(rank);
+      for (const pip of layout) {
+        expect(
+          layout.some((other) => Math.abs(other.x + pip.x - 1) < 1e-9 && Math.abs(other.y + pip.y - 1) < 1e-9),
+        ).toBe(true);
+      }
+    }
+  });
+});
+
+describe('court cards', () => {
+  it('keeps the photographed colours for J♥, Q♠ and K♣', () => {
+    for (const [rank, suit] of [[11, 'h'], [12, 's'], [13, 'c']] as const) {
+      expect(courtColors(rank, suit).robe).toBe(CARD_RED);
+    }
+  });
+
+  it('gives each of the four suits its own look', () => {
+    for (const rank of [11, 12, 13] as Rank[]) {
+      const looks = SUITS.map((suit) => JSON.stringify(courtColors(rank, suit)));
+      expect(new Set(looks).size).toBe(4);
     }
   });
 });

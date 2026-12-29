@@ -16,6 +16,7 @@ import {
 } from '../config/game';
 import { HAND3_NAME } from '../rules/hand3';
 import { HAND5_NAME } from '../rules/hand5';
+import { RENDER_SCALE, fitCamera } from '../ui/hiDpi';
 import { addButton, ensureButtonTextures } from '../ui/widgets';
 
 export class RulesScene extends Phaser.Scene {
@@ -29,6 +30,7 @@ export class RulesScene extends Phaser.Scene {
   }
 
   create(): void {
+    fitCamera(this);
     ensureButtonTextures(this);
     this.cameras.main.setBackgroundColor('#06261c');
     this.add.rectangle(360, 640, 720, 1280, 0x0d3b28);
@@ -49,11 +51,11 @@ export class RulesScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.add.rectangle(360, 1232, 720, 96, 0x0d3b28);
+    this.add.rectangle(360, 1232, 720, 96, 0x0d3b28).setDepth(5);
     addButton(this, 360, 1232, 220, 60, '返回遊戲', () => {
       this.scene.stop();
       this.scene.resume('game');
-    }, 'close');
+    }, 'close').container.setDepth(6);
 
     const lines = [
       '玩家對莊家，使用虛擬籌碼，不涉及真錢。',
@@ -64,7 +66,9 @@ export class RulesScene extends Phaser.Scene {
       '6-Card Bonus 須先有 Ante 或 Pair Plus，最低 100。',
       '押注完成後按「開始」才發牌。結算後可用「重複下注」。',
       '點開的牌可再點一次放大查看牌面。',
-      '設定可切換「咪牌」或「直接開牌」。咪牌時一次拿三張，往右慢慢拉開看第二張；約一半會卡一點，再繼續拉開第三張。快速右滑或按「全部打開」可結束。',
+      '可切換「咪牌」或「直接開牌」。咪牌時一次拿三張，往右慢慢拉，',
+      '看到第二張的數字時會卡一下，繼續拉就看到第三張。',
+      '快速右滑或按「全部打開」結束。',
       '',
       '流程：雙方各拿 3 張。有下 Ante 時，看牌後可跟注等額 Play 或棄牌。',
       '棄牌輸掉 Ante；Pair Plus 與 6-Card Bonus 仍結算；棄牌則 JP 不賠。',
@@ -124,7 +128,7 @@ export class RulesScene extends Phaser.Scene {
       if (!pointer.isDown || !this.content) {
         return;
       }
-      const next = Phaser.Math.Clamp(this.contentStartY + (pointer.y - this.dragStartY), this.minY, 120);
+      const next = Phaser.Math.Clamp(this.contentStartY + (pointer.y - this.dragStartY) / RENDER_SCALE, this.minY, 120);
       this.content.y = next;
     });
   }

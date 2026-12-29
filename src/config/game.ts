@@ -35,13 +35,19 @@ export const GAME_HEIGHT = 1280;
 export const SQUEEZE_STORAGE_KEY = 'three-card-poker-squeeze-v1';
 
 /** 咪牌快速右滑結束的速度門檻，單位為遊戲座標像素／毫秒。 */
-export const SQUEEZE_FLING_VELOCITY = 1.15;
+export const SQUEEZE_FLING_VELOCITY = 1.6;
 
-/** 第二張露出此比例牌寬時觸發「卡一點」。約一半。 */
-export const SQUEEZE_CATCH_RATIO = 0.5;
+/** 快速右滑至少要滑過的距離，太短的抖動不算。 */
+export const SQUEEZE_FLING_MIN_DISTANCE = 70;
 
-/** 第二、三張左側最多露出的牌寬比例。須大於卡點比例，才能繼續拉開第三張。 */
-export const SQUEEZE_MAX_PEEK_RATIO = 0.58;
+/** 只看放手前這段時間的平均速度。 */
+export const SQUEEZE_FLING_WINDOW_MS = 100;
+
+/** 第二張露出此比例牌寬時觸發「卡一點」：剛好看到左上角的數字和小花色。 */
+export const SQUEEZE_CATCH_RATIO = 0.158;
+
+/** 第三張左側最多露出的牌寬比例，中間的大花色仍被上一張擋住。 */
+export const SQUEEZE_MAX_PEEK_RATIO = 0.16;
 
 /** 卡點停頓時間。 */
 export const SQUEEZE_CATCH_PAUSE_MS = 150;
