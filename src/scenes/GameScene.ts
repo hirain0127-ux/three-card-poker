@@ -46,7 +46,7 @@ import {
 import { breakdownAmount, chipTextureKey, ensureChipTextures } from '../ui/chips';
 import { signedAmount } from '../ui/format';
 import { addArcPrint, addFeltPrint } from '../ui/feltPrint';
-import { drawLeftSqueezeHand, drawRightSqueezeHand } from '../ui/hands';
+import { drawLeftHandBack, drawLeftThumb, drawRightHandBack, drawRightThumb } from '../ui/hands';
 import { ensureTableTextures } from '../ui/tableArt';
 import {
   ANTE_SPOT,
@@ -118,7 +118,9 @@ export class GameScene extends Phaser.Scene {
   private squeezeOverlay!: Phaser.GameObjects.Container;
   private squeezeCardImages: Phaser.GameObjects.Image[] = [];
   private squeezeLeftHand!: Phaser.GameObjects.Image;
+  private squeezeLeftThumb!: Phaser.GameObjects.Image;
   private squeezeRightHand!: Phaser.GameObjects.Image;
+  private squeezeRightThumb!: Phaser.GameObjects.Image;
   private squeezeState: SqueezeState = createSqueezeState();
   private squeezeDragging = false;
   private squeezeLastX = 0;
@@ -128,7 +130,7 @@ export class GameScene extends Phaser.Scene {
   private squeezeVelocity = 0;
   private readonly squeezeCardWidth = 300;
   private readonly squeezeCardHeight = 420;
-  private readonly squeezeOriginX = 250;
+  private readonly squeezeOriginX = 332;
   private readonly squeezeOriginY = 620;
 
   constructor() {
@@ -1045,14 +1047,6 @@ export class GameScene extends Phaser.Scene {
       image.on('pointerdown', () => this.openSqueeze(cards));
     });
     this.playerCardsLayer.add(stack);
-    const hint = this.add
-      .text(0, 78, '點牌開始咪牌', {
-        fontFamily: FONT_FAMILY,
-        fontSize: '14px',
-        color: '#f4e4b3',
-      })
-      .setOrigin(0.5);
-    this.playerCardsLayer.add(hint);
   }
 
   private beginReveal(cards: readonly Card[]): void {
@@ -1065,15 +1059,26 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     this.cardsRevealed = false;
-    this.messageText.setText('點一下玩家的牌開始咪牌。');
+    this.messageText.setText('發牌完成，開始咪牌。');
+    this.time.delayedCall(640, () => {
+      if (this.revealMode === 'squeeze' && !this.cardsRevealed) {
+        this.openSqueeze(cards);
+      }
+    });
   }
 
   private ensureHandTextures(): void {
-    if (!this.textures.exists('hand-left')) {
-      this.textures.addCanvas('hand-left', drawLeftSqueezeHand());
+    if (!this.textures.exists('hand-left-back')) {
+      this.textures.addCanvas('hand-left-back', drawLeftHandBack());
     }
-    if (!this.textures.exists('hand-right')) {
-      this.textures.addCanvas('hand-right', drawRightSqueezeHand());
+    if (!this.textures.exists('hand-left-thumb')) {
+      this.textures.addCanvas('hand-left-thumb', drawLeftThumb());
+    }
+    if (!this.textures.exists('hand-right-back')) {
+      this.textures.addCanvas('hand-right-back', drawRightHandBack());
+    }
+    if (!this.textures.exists('hand-right-thumb')) {
+      this.textures.addCanvas('hand-right-thumb', drawRightThumb());
     }
   }
 
@@ -1086,15 +1091,19 @@ export class GameScene extends Phaser.Scene {
         .setData('cardIndex', index)
         .setInteractive({ useHandCursor: true }),
     );
-    this.squeezeLeftHand = this.add.image(210, 760, 'hand-left').setDisplaySize(250, 300);
-    this.squeezeRightHand = this.add.image(430, 470, 'hand-right').setDisplaySize(180, 196);
+    this.squeezeLeftHand = this.add.image(0, 0, 'hand-left-back').setDisplaySize(320, 372);
+    this.squeezeRightHand = this.add.image(0, 0, 'hand-right-back').setDisplaySize(168, 280);
+    this.squeezeLeftThumb = this.add.image(0, 0, 'hand-left-thumb').setDisplaySize(168, 78);
+    this.squeezeRightThumb = this.add.image(0, 0, 'hand-right-thumb').setDisplaySize(86, 168);
     const hint = addLabel(this, 360, 1040, '往右慢慢拉；快速右滑結束咪牌', 18, '#f4e4b3');
     const openAll = addButton(this, 360, 1120, 200, 56, '全部打開', () => this.completeSqueeze(), 'close');
     this.squeezeOverlay = this.add.container(0, 0, [
       dim,
-      ...this.squeezeCardImages,
       this.squeezeLeftHand,
       this.squeezeRightHand,
+      ...this.squeezeCardImages,
+      this.squeezeLeftThumb,
+      this.squeezeRightThumb,
       hint,
       openAll.container,
     ]);
@@ -1112,9 +1121,13 @@ export class GameScene extends Phaser.Scene {
     dim.on('pointerdown', beginDrag);
     this.squeezeCardImages.forEach((image) => image.on('pointerdown', beginDrag));
     this.squeezeLeftHand.setInteractive();
+    this.squeezeLeftThumb.setInteractive();
     this.squeezeRightHand.setInteractive();
+    this.squeezeRightThumb.setInteractive();
     this.squeezeLeftHand.on('pointerdown', beginDrag);
+    this.squeezeLeftThumb.on('pointerdown', beginDrag);
     this.squeezeRightHand.on('pointerdown', beginDrag);
+    this.squeezeRightThumb.on('pointerdown', beginDrag);
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
       if (!this.squeezeDragging || !this.squeezeOverlay.visible) {
         return;
@@ -1188,8 +1201,14 @@ export class GameScene extends Phaser.Scene {
     this.squeezeCardImages.forEach((image, drawIndex) => {
       image.setPosition(this.squeezeOriginX + offsets[drawIndex], this.squeezeOriginY);
     });
-    this.squeezeLeftHand.setPosition(210 + this.squeezeState.card1X * 0.35, 760);
-    this.squeezeRightHand.setPosition(430 + this.squeezeState.card1X, 470);
+    const left = this.squeezeOriginX - this.squeezeCardWidth / 2;
+    const right = this.squeezeOriginX + this.squeezeCardWidth / 2;
+    const bottom = this.squeezeOriginY + this.squeezeCardHeight / 2;
+    const push = this.squeezeState.card1X;
+    this.squeezeLeftHand.setPosition(left + 18, bottom + 28);
+    this.squeezeLeftThumb.setPosition(left + 62, this.squeezeOriginY - 2);
+    this.squeezeRightHand.setPosition(right - 36 + push, this.squeezeOriginY + 70);
+    this.squeezeRightThumb.setPosition(right - 6 + push, this.squeezeOriginY - 18);
   }
 
   private catchPulsed = false;
