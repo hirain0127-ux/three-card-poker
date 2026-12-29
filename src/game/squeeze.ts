@@ -1,6 +1,8 @@
 import {
+  SQUEEZE_CATCH_DROP_RATIO,
   SQUEEZE_CATCH_PAUSE_MS,
   SQUEEZE_CATCH_RATIO,
+  SQUEEZE_CATCH_SIDE_RATIO,
   SQUEEZE_FLING_MIN_DISTANCE,
   SQUEEZE_FLING_VELOCITY,
   SQUEEZE_FLING_WINDOW_MS,
@@ -10,7 +12,7 @@ import {
 
 /**
  * first：只有第一張在動，露出第二張。
- * catch：第二張的數字開到約 3/4，短暫卡住。
+ * catch：第二張只露出數字的上面約 3/4，花色還看不到，短暫卡住。
  * second：第二張跟著動，露出第三張；第二張的數字同時慢慢開到完整。
  * done：咪牌結束。
  */
@@ -26,7 +28,7 @@ export interface SqueezeConfig {
 }
 
 export interface SqueezeState {
-  /** 第一張離開原位的距離。 */
+  /** 手指拉動的距離。第一張實際畫在哪裡由 topCardOffset 決定。 */
   card1X: number;
   /** 第二張離開原位的距離。第三張永遠不動。 */
   card2X: number;
@@ -47,7 +49,30 @@ export function createSqueezeState(): SqueezeState {
   return { card1X: 0, card2X: 0, stage: 'first', catchStartedAt: null, catchTriggered: false };
 }
 
-/** 第二、三張目前露出的左側寬度。 */
+/** 牌高與牌寬的比例。 */
+const CARD_HEIGHT_RATIO = 3.5 / 2.5;
+
+/**
+ * 第一張相對於原位的位移，沿著牌身的橫向與縱向。
+ * 卡住之前往下讓出第二張數字的上緣；卡住之後往右推並慢慢回到原本高度，拉到底時三張排成階梯。
+ */
+export function topCardOffset(
+  state: SqueezeState,
+  config: SqueezeConfig = DEFAULT_SQUEEZE_CONFIG,
+): { x: number; y: number } {
+  const catchAt = config.cardWidth * config.catchRatio;
+  const furthest = config.cardWidth * (config.indexRatio + config.maxPeekRatio);
+  const side = config.cardWidth * SQUEEZE_CATCH_SIDE_RATIO;
+  const drop = config.cardWidth * CARD_HEIGHT_RATIO * SQUEEZE_CATCH_DROP_RATIO;
+  if (state.card1X <= catchAt) {
+    const progress = state.card1X / catchAt;
+    return { x: side * progress, y: drop * progress };
+  }
+  const progress = Math.min(1, (state.card1X - catchAt) / (furthest - catchAt));
+  return { x: side + (furthest - side) * progress, y: drop * (1 - progress ** 2) };
+}
+
+/** 第二、三張目前拉開的距離。 */
 export function peekWidth(state: SqueezeState): { second: number; third: number } {
   return {
     second: Math.max(0, state.card1X - state.card2X),

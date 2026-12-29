@@ -8,7 +8,7 @@ import { COURT_WIDTH } from './cardArt/courtParts';
 import { drawCourt, type CourtRank } from './cardArt/courts';
 import { drawGlyph } from './cardArt/glyphs';
 import { CARD_BLACK, CARD_RED, PAPER, drawSuit, type Ctx } from './cardArt/pen';
-import { pipLayout } from './cardArt/pips';
+import { INDEX_SUIT_Y, INDEX_TOP, INDEX_X, indexSuitSize, pipLayout } from './cardArt/pips';
 
 export { CARD_BLACK, CARD_RED } from './cardArt/pen';
 export { INDEX_CORNER, pipLayout, type Pip } from './cardArt/pips';
@@ -27,9 +27,6 @@ export const CARD_DISPLAY_HEIGHT = LAYOUT.cardHeight;
 export const CARD_DISPLAY_WIDTH = CARD_DISPLAY_HEIGHT * CARD_ASPECT;
 
 const CORNER_RADIUS = 34;
-const INDEX_X = 57;
-const INDEX_TOP = 42;
-const INDEX_SUIT_Y = 200;
 /** 人物框左上角與縮放，框寬約為牌寬的 68%。 */
 const COURT_X = 120;
 const COURT_Y = 117;
@@ -133,7 +130,7 @@ export function drawCardBack(color: CardBackColor = 'red'): HTMLCanvasElement {
 function drawIndex(ctx: Ctx, rank: Rank, suit: Suit, color: string): void {
   const x = rank === 10 ? INDEX_X + 5 : INDEX_X;
   drawGlyph(ctx, rank, x, INDEX_TOP, color);
-  drawSuit(ctx, suit, x, INDEX_SUIT_Y, suit === 'c' || suit === 'h' ? 66 : 72, color);
+  drawSuit(ctx, suit, x, INDEX_SUIT_Y, indexSuitSize(suit), color);
 }
 
 function drawCard(paint: (ctx: Ctx) => void): HTMLCanvasElement {

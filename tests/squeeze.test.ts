@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { SQUEEZE_CATCH_RATIO, SQUEEZE_INDEX_RATIO, SQUEEZE_MAX_PEEK_RATIO } from '../src/config/game';
+import {
+  SQUEEZE_GLYPH_HEIGHT,
+  SQUEEZE_GLYPH_TOP,
+  SQUEEZE_INDEX_RATIO,
+  SQUEEZE_MAX_PEEK_RATIO,
+} from '../src/config/game';
 import {
   DEFAULT_SQUEEZE_CONFIG,
   FlingTracker,
@@ -9,11 +14,13 @@ import {
   isFullyPeeked,
   peekWidth,
   tickSqueeze,
+  topCardOffset,
   type SqueezeConfig,
   type SqueezeState,
 } from '../src/game/squeeze';
-import { glyphWidth } from '../src/ui/cardArt/glyphs';
-import { INDEX_CORNER, pipLayout } from '../src/ui/cardArt/pips';
+import { RANKS, SUITS, type Rank, type Suit } from '../src/rules/cards';
+import { GLYPH_HEIGHT, glyphWidth } from '../src/ui/cardArt/glyphs';
+import { INDEX_CORNER, INDEX_SUIT_Y, INDEX_TOP, INDEX_X, indexSuitSize, pipLayout } from '../src/ui/cardArt/pips';
 
 const config: SqueezeConfig = { cardWidth: 300, catchRatio: 0.15, indexRatio: 0.2, maxPeekRatio: 0.25, catchPauseMs: 150 };
 
@@ -31,12 +38,9 @@ function slowPull(state: SqueezeState, distance: number, from = 0, cfg = config)
 }
 
 describe('squeeze settings', () => {
-  it('catches while about a quarter of the second number is still covered', () => {
-    // 角標中心在 750 寬的 57 處；A、K、Q 的字寬相同
-    const left = 57 - glyphWidth(14) / 2;
-    const shown = (SQUEEZE_CATCH_RATIO * 750 - left) / glyphWidth(14);
-    expect(shown).toBeGreaterThan(0.7);
-    expect(shown).toBeLessThan(0.8);
+  it('measures the number where the card art really draws it', () => {
+    expect(SQUEEZE_GLYPH_TOP * 1050).toBeCloseTo(INDEX_TOP, 6);
+    expect(SQUEEZE_GLYPH_HEIGHT * 1050).toBeCloseTo(GLYPH_HEIGHT, 6);
   });
 
   it('ends with whole corner numbers but no centre pip', () => {
@@ -45,6 +49,67 @@ describe('squeeze settings', () => {
     // 最左邊一排花色的左緣（中心減半寬）仍然被擋住
     const leftmost = Math.min(...pipLayout(10).map((pip) => pip.x)) - 158 / 750 / 2;
     expect(SQUEEZE_MAX_PEEK_RATIO).toBeLessThan(leftmost);
+  });
+});
+
+/** 第二張角標的一塊區域（750×1050 座標）沒被第一張蓋住的比例；第一張有圓角。 */
+function exposed(state: SqueezeState, box: { left: number; right: number; top: number; bottom: number }): number {
+  const scale = 750 / DEFAULT_SQUEEZE_CONFIG.cardWidth;
+  const top = topCardOffset(state);
+  const edgeX = (top.x - state.card2X) * scale;
+  const edgeY = top.y * scale;
+  const radius = 34;
+  const steps = 100;
+  let open = 0;
+  for (let row = 0; row < steps; row += 1) {
+    for (let column = 0; column < steps; column += 1) {
+      const x = box.left + ((column + 0.5) / steps) * (box.right - box.left) - edgeX;
+      const y = box.top + ((row + 0.5) / steps) * (box.bottom - box.top) - edgeY;
+      const outsideCorner = x < radius && y < radius && Math.hypot(radius - x, radius - y) > radius;
+      open += x < 0 || y < 0 || outsideCorner ? 1 : 0;
+    }
+  }
+  return open / steps ** 2;
+}
+
+function numberBox(rank: Rank) {
+  const x = rank === 10 ? INDEX_X + 5 : INDEX_X;
+  const half = glyphWidth(rank) / 2;
+  return { left: x - half, right: x + half, top: INDEX_TOP, bottom: INDEX_TOP + GLYPH_HEIGHT };
+}
+
+function suitBox(suit: Suit) {
+  const half = indexSuitSize(suit) / 2;
+  return { left: INDEX_X - half, right: INDEX_X + half, top: INDEX_SUIT_Y - half, bottom: INDEX_SUIT_Y + half };
+}
+
+describe('second card at the catch', () => {
+  const caught = dragSqueeze(createSqueezeState(), 400, 0);
+
+  it.each([...RANKS])('shows about three quarters of the number, rank %i', (rank) => {
+    expect(caught.stage).toBe('catch');
+    const shown = exposed(caught, numberBox(rank));
+    expect(shown).toBeGreaterThan(0.72);
+    expect(shown).toBeLessThan(0.78);
+  });
+
+  it.each([...SUITS])('keeps the suit under the number fully covered, suit %s', (suit) => {
+    expect(exposed(caught, suitBox(suit))).toBe(0);
+  });
+
+  it('never covers the number again after the catch, and ends with number and suit in full', () => {
+    let state = tickSqueeze(caught, 1000);
+    let last = exposed(state, numberBox(14));
+    for (let step = 0; step < 60; step += 1) {
+      state = dragSqueeze(state, 2, 1016 + step * 16);
+      const shown = exposed(state, numberBox(14));
+      expect(shown).toBeGreaterThan(last - 0.03);
+      last = shown;
+    }
+    expect(isFullyPeeked(state)).toBe(true);
+    expect(exposed(state, numberBox(10))).toBe(1);
+    expect(exposed(state, suitBox('s'))).toBe(1);
+    expect(topCardOffset(state).y).toBeCloseTo(0, 6);
   });
 });
 

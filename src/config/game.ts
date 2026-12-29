@@ -71,12 +71,21 @@ export const SQUEEZE_INDEX_RATIO = 0.158;
 /** 第二張的數字開到幾成就「卡一點」，接著可以咪第三張。 */
 export const SQUEEZE_CATCH_PORTION = 0.75;
 
-/** 角標數字本身（不含左邊白邊）的左緣與寬度，以牌寬比例表示。 */
-export const SQUEEZE_GLYPH_LEFT = 0.032;
-export const SQUEEZE_GLYPH_WIDTH = 0.088;
+/** 手指拉多遠會卡住，以牌寬比例表示。 */
+export const SQUEEZE_CATCH_RATIO = 0.098;
 
-/** 觸發卡點時，第二張露出的牌寬比例：數字還有約 1/4 被第一張蓋住。 */
-export const SQUEEZE_CATCH_RATIO = SQUEEZE_GLYPH_LEFT + SQUEEZE_GLYPH_WIDTH * SQUEEZE_CATCH_PORTION;
+/** 角標數字的上緣與字高，以牌高比例表示；要跟牌面實際畫的位置一致，測試會核對。 */
+export const SQUEEZE_GLYPH_TOP = 42 / 1050;
+export const SQUEEZE_GLYPH_HEIGHT = 100 / 1050;
+
+/**
+ * 卡住時第一張往下讓出多少（牌高比例）。花色就在數字正下方，
+ * 只往右拉會兩個一起露出，所以先讓出上緣，才能只看到數字的上面 3/4。
+ */
+export const SQUEEZE_CATCH_DROP_RATIO = SQUEEZE_GLYPH_TOP + SQUEEZE_GLYPH_HEIGHT * SQUEEZE_CATCH_PORTION;
+
+/** 卡住時第一張往右的位移（牌寬比例），比花色的左緣小，花色才不會從旁邊露出。 */
+export const SQUEEZE_CATCH_SIDE_RATIO = 0.012;
 
 /** 第三張左側最多露出的牌寬比例，中間的大花色仍被上一張擋住。 */
 export const SQUEEZE_MAX_PEEK_RATIO = 0.16;

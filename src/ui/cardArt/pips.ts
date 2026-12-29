@@ -1,5 +1,5 @@
 /** 數字牌花色排列。上下兩排距牌邊約 19.5%，依實拍牌量得。 */
-import type { Rank } from '../../rules/cards';
+import type { Rank, Suit } from '../../rules/cards';
 
 export interface Pip {
   x: number;
@@ -12,6 +12,16 @@ export const INDEX_CORNER = {
   width: 0.145,
   height: 0.23,
 };
+
+/** 角標在 750×1050 牌面上的位置：數字中心與上緣、花色中心與大小。 */
+export const INDEX_X = 57;
+export const INDEX_TOP = 42;
+export const INDEX_SUIT_Y = 200;
+
+/** 梅花與紅心看起來較大，畫小一點。 */
+export function indexSuitSize(suit: Suit): number {
+  return suit === 'c' || suit === 'h' ? 66 : 72;
+}
 
 const LEFT = 0.305;
 const CENTER = 0.5;

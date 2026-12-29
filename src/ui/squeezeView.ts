@@ -15,6 +15,7 @@ import {
   finishSqueeze,
   isFullyPeeked,
   tickSqueeze,
+  topCardOffset,
   type SqueezeConfig,
   type SqueezeState,
 } from '../game/squeeze';
@@ -180,13 +181,13 @@ export class SqueezeView {
   }
 
   private layout(): void {
-    const { card1X, card2X } = this.state;
-    [0, card2X, card1X].forEach((x, index) => {
-      this.cardImages[index]!.setPosition(x, 0);
-      this.shadows[index]!.setPosition(x, 4);
+    const top = topCardOffset(this.state, CONFIG);
+    [{ x: 0, y: 0 }, { x: this.state.card2X, y: 0 }, top].forEach(({ x, y }, index) => {
+      this.cardImages[index]!.setPosition(x, y);
+      this.shadows[index]!.setPosition(x, y + 4);
     });
-    const dx = card1X * Math.cos(CARD_TILT);
-    const dy = card1X * Math.sin(CARD_TILT);
+    const dx = top.x * Math.cos(CARD_TILT) - top.y * Math.sin(CARD_TILT);
+    const dy = top.x * Math.sin(CARD_TILT) + top.y * Math.cos(CARD_TILT);
     this.hands.forEach((image, name) => {
       const base = HAND_SPRITES[name];
       const follow = MOVING_HANDS.has(name) ? 1 : 0;
