@@ -54,20 +54,33 @@ function drawFelt(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.save();
   roundRect(ctx, 34, 34, w - 68, h - 68, 62);
   ctx.clip();
-  ctx.fillStyle = '#0d4a32';
+  ctx.fillStyle = '#4a1d24';
   ctx.fillRect(0, 0, w, h);
 
   const glow = ctx.createRadialGradient(w / 2, h * 0.42, 40, w / 2, h * 0.48, 620);
-  glow.addColorStop(0, 'rgba(46, 122, 78, 0.55)');
-  glow.addColorStop(0.45, 'rgba(16, 78, 50, 0.2)');
-  glow.addColorStop(1, 'rgba(4, 22, 14, 0.72)');
+  glow.addColorStop(0, 'rgba(112, 42, 48, 0.45)');
+  glow.addColorStop(0.45, 'rgba(74, 29, 36, 0.2)');
+  glow.addColorStop(1, 'rgba(28, 12, 14, 0.72)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, w, h);
+
+  ctx.save();
+  ctx.globalAlpha = 0.22;
+  for (let i = 0; i < 28; i += 1) {
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(20, 6, 8, 0.9)' : 'rgba(90, 36, 40, 0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    const y = 50 + i * 44;
+    ctx.moveTo(30, y);
+    ctx.bezierCurveTo(180, y - 28, 420, y + 32, w - 30, y - 8);
+    ctx.stroke();
+  }
+  ctx.restore();
 
   for (let y = 40; y < h; y += 3) {
     for (let x = 40; x < w; x += 3) {
       const n = ((x * 13 + y * 29) % 17) / 17;
-      ctx.fillStyle = n > 0.55 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.035)';
+      ctx.fillStyle = n > 0.55 ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.04)';
       ctx.fillRect(x, y, 2, 2);
     }
   }
@@ -89,14 +102,11 @@ function drawGoldTrim(ctx: CanvasRenderingContext2D, w: number, h: number): void
 
 function drawWatermark(ctx: CanvasRenderingContext2D, w: number, _h: number): void {
   ctx.save();
-  ctx.translate(w / 2, 500);
-  ctx.rotate(-0.08);
-  ctx.fillStyle = 'rgba(232, 206, 140, 0.10)';
-  ctx.font = `700 54px ${CASINO_FONT}`;
+  ctx.translate(w / 2, 470);
+  ctx.fillStyle = 'rgba(244, 214, 120, 0.08)';
+  ctx.font = `700 42px ${CASINO_FONT}`;
   ctx.textAlign = 'center';
   ctx.fillText('HB POKER CLUB', 0, 0);
-  ctx.font = `600 22px ${CASINO_FONT}`;
-  ctx.fillText('Three Card Poker', 0, 36);
   ctx.restore();
 }
 

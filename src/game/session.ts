@@ -57,6 +57,7 @@ export interface SessionSnapshot {
   dealerHand: Hand3 | null;
   settlement: RoundSettlement | null;
   jackpot: JackpotSettlement | null;
+  jackpotPending: boolean;
   jackpotPool: SharedJackpotState;
   lastBets: LastBets | null;
   message: string;
@@ -133,6 +134,7 @@ export class ThreeCardPokerSession {
       dealerHand,
       settlement: this.settlement,
       jackpot: this.jackpot,
+      jackpotPending: this.phase === 'settled' && this.jackpotBet && this.jackpot === null,
       jackpotPool: readJackpot(),
       lastBets: this.lastBets,
       message: this.message,
@@ -294,6 +296,9 @@ export class ThreeCardPokerSession {
     if (this.phase === 'betting') {
       this.clearBets();
     } else {
+      if (this.jackpotBet && !this.jackpot) {
+        this.settleJackpot(this.settlement?.folded ?? false);
+      }
       this.prepareNextBettingRound();
     }
 
@@ -320,9 +325,27 @@ export class ThreeCardPokerSession {
     return this.ok(this.message);
   }
 
+  /** 主遊戲結算後，翻開 JP 牌再結算 JP。 */
+  revealJackpot(): ActionResult {
+    if (this.phase !== 'settled') {
+      return this.fail('本局尚未結束。');
+    }
+    if (!this.jackpotBet) {
+      return this.fail('這局沒有押 JP。');
+    }
+    if (this.jackpot) {
+      return this.ok(this.message);
+    }
+    this.settleJackpot(this.settlement?.folded ?? false);
+    return this.ok(this.message);
+  }
+
   nextRound(): ActionResult {
     if (this.phase !== 'settled') {
       return this.fail('本局尚未結束。');
+    }
+    if (this.jackpotBet && !this.jackpot) {
+      this.settleJackpot(this.settlement?.folded ?? false);
     }
     this.prepareNextBettingRound();
     this.message = '請下注後按開始。';
@@ -376,8 +399,10 @@ export class ThreeCardPokerSession {
       folded,
     });
     this.settlement = settlement;
+    this.bankroll += settlement.mainReturned;
+    this.saveBankroll();
+    this.phase = 'settled';
 
-    let jackpotReturned = 0;
     if (!this.jackpotBet) {
       this.jackpot = {
         wagered: false,
@@ -387,7 +412,17 @@ export class ThreeCardPokerSession {
         returned: 0,
         net: 0,
       };
-    } else if (folded) {
+      this.message = this.buildSettleMessage(folded);
+      return;
+    }
+
+    this.jackpot = null;
+    this.message = folded ? '你已棄牌。主遊戲已結算，接著開 JP 牌。' : '主遊戲已結算，接著開 JP 牌。';
+  }
+
+  private settleJackpot(folded: boolean): void {
+    let jackpotReturned = 0;
+    if (folded) {
       this.jackpot = {
         wagered: true,
         foldedOut: true,
@@ -423,9 +458,8 @@ export class ThreeCardPokerSession {
       };
     }
 
-    this.bankroll += settlement.mainReturned + jackpotReturned;
+    this.bankroll += jackpotReturned;
     this.saveBankroll();
-    this.phase = 'settled';
     this.message = this.buildSettleMessage(folded);
   }
 

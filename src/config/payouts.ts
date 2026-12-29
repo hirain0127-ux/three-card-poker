@@ -32,7 +32,7 @@ export const SIX_CARD_BONUS_ODDS: Partial<Record<Hand5Category, number>> = {
   straightFlush: 200,
   fourOfAKind: 50,
   fullHouse: 25,
-  flush: 15,
+  flush: 20,
   straight: 10,
   threeOfAKind: 5,
 };

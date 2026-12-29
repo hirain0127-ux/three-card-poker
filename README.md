@@ -45,7 +45,9 @@ npm run preview
 - 6-Card Bonus 須先押 Ante 或 Pair Plus；用玩家與莊家各 3 張取最好 5 張，棄牌仍結算。
 - 押注完成後按「開始」才發牌。
 - 有下 Ante 時，看牌後可跟注等額 Play，或棄牌。
-- 注區依紐澤西與麻州牌桌規範，由靠莊家到靠玩家為 Play、Ante、Pair Plus；6-Card Bonus 在 Pair Plus 旁，JP 為另一側的圓形感應區。
+- 桌布為深酒紅絨布。注區由靠莊家到靠玩家為紅色 JP 圓盤、並排的 Pair Plus 與 6 Card Bonus 圓圈、Ante 菱形，以及菱形套方框的 Play。桌布印白色小字賠率。
+- 下注時 JP 感應器是暗的。按開始後若有押 JP，莊家先收走籌碼，感應器亮紅燈，彩池增加整筆押注，然後才發牌。下一局燈熄滅。
+- 有押 JP 時多發 2 張蓋著的 JP CARDS，放在感應器旁。玩家咪牌並決定跟注或棄牌後，莊家先翻 3 張並結算主遊戲，最後才逐張翻開 JP 牌再結算 JP。棄牌時 JP 不賠，翻開後標示棄牌不賠。
 - 可切換咪牌或直接開牌。咪牌時三張疊牌放大，往右拉開；第二張露出約三成時會卡一點，再一起拉開第三張。快速右滑或「全部打開」可結束。
 - 結算後可按「重複下注」，用上一局相同注碼再下一局；籌碼不足會提示。
 - 畫面上方的「賠率表」可隨時查看 Ante Bonus、Pair Plus、6-Card Bonus 與 JP 賠率。
@@ -59,4 +61,4 @@ npm run preview
 賠率與金額集中在：
 
 - `src/config/payouts.ts`：Ante Bonus、Pair Plus、6-Card Bonus、JP 賠率
-- `src/config/game.ts`：起始籌碼、最低押注、籌碼面額、JP 押注、彩池起始值與撥入比例、咪牌快速滑動門檻
+- `src/config/game.ts`：起始籌碼、最低押注、籌碼面額、JP 押注、彩池起始值與撥入比例（`JACKPOT_POOL_RATE`，預設 100%）、咪牌快速滑動門檻

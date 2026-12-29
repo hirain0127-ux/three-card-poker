@@ -39,7 +39,7 @@ describe('6-Card Bonus payouts', () => {
     ['9s 8s 7s', '6s 5s 2h', 'straightFlush', 20_000],
     ['9c 9d 9h', '9s 2c 3d', 'fourOfAKind', 5_000],
     ['8c 8d 8h', '3s 3c 2d', 'fullHouse', 2_500],
-    ['As Js 9s', '4s 2s 3h', 'flush', 1_500],
+    ['As Js 9s', '4s 2s 3h', 'flush', 2_000],
     ['9c 8d 7h', '6s 5c 2d', 'straight', 1_000],
     ['7c 7d 7h', 'Ks 2c 3d', 'threeOfAKind', 500],
   ] as const)('pays %s + %s as %s with net %s', (player, dealer, category, net) => {

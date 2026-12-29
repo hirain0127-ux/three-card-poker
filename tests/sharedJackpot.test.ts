@@ -27,14 +27,14 @@ describe('shared jackpot storage', () => {
     });
     expect(JSON.parse(storage.getItem(JACKPOT_STORAGE_KEY) ?? '')).toEqual(state);
     expect(JACKPOT_SEED).toBe(1_000_000);
-    expect(JACKPOT_CONTRIBUTION).toBe(20);
+    expect(JACKPOT_CONTRIBUTION).toBe(100);
   });
 
   it('adds the configured contribution for each wager', () => {
     const storage = memoryStorage();
     readJackpot(storage);
     const next = contributeJackpot(JACKPOT_CONTRIBUTION, storage);
-    expect(next.amount).toBe(JACKPOT_SEED + 20);
+    expect(next.amount).toBe(JACKPOT_SEED + JACKPOT_CONTRIBUTION);
   });
 
   it('deducts only the 10% prize from the pool', () => {

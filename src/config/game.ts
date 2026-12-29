@@ -23,8 +23,11 @@ export const JACKPOT_STORAGE_KEY = 'shared-poker-jp-v1';
 /** 彩池起始值（被拿走 100% 後重置回此值）。 */
 export const JACKPOT_SEED = 1_000_000;
 
+/** JP 押注撥進彩池的比例。1 代表整筆押注都進池，可在這裡調整。 */
+export const JACKPOT_POOL_RATE = 1;
+
 /** 每一注 JP 撥進彩池的金額。 */
-export const JACKPOT_CONTRIBUTION = 20;
+export const JACKPOT_CONTRIBUTION = Math.round(JACKPOT_WAGER * JACKPOT_POOL_RATE);
 
 export const GAME_WIDTH = 720;
 export const GAME_HEIGHT = 1280;

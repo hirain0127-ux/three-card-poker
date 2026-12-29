@@ -90,7 +90,8 @@ export class RulesScene extends Phaser.Scene {
       `JP 固定押 ${formatAmount(JACKPOT_WAGER)}，有押才參加。`,
       '只有這局有押 JP 才發 2 張 JP CARDS，放在 JP 注區旁。沒押就不發、不顯示。',
       'JP 看玩家 3 張 + JP CARDS 2 張，共 5 張。',
-      `彩池起始 ${formatAmount(JACKPOT_SEED)}，每注撥 ${formatAmount(JACKPOT_CONTRIBUTION)}。`,
+      `彩池起始 ${formatAmount(JACKPOT_SEED)}，每注把整筆 ${formatAmount(JACKPOT_CONTRIBUTION)} 撥進彩池。`,
+      '下注時 JP 感應器是暗的。按開始後莊家收走 JP 籌碼，感應器亮紅燈，彩池才增加。',
       '皇家同花順拿 100% 彩池後重置；同花順拿 10% 並只扣該部分。',
       '其餘固定倍數由莊家支付，不扣彩池。for 1 含本金，押注不另退回。',
       ...JACKPOT_PAYTABLE.map((row) => {

@@ -63,7 +63,11 @@ describe('betting session', () => {
     const dealt = withJp.snapshot();
     expect(dealt.communityCards).toHaveLength(2);
     withJp.playHand();
+    expect(withJp.snapshot().jackpotPending).toBe(true);
+    expect(withJp.snapshot().jackpot).toBeNull();
+    withJp.revealJackpot();
     const settled = withJp.snapshot();
+    expect(settled.jackpotPending).toBe(false);
     expect(settled.jackpot?.hand?.cards).toHaveLength(5);
     expect(settled.jackpot?.hand?.cards).toEqual([
       ...settled.playerCards,
@@ -72,14 +76,16 @@ describe('betting session', () => {
     expect(settled.jackpot?.hand?.category).toBe('threeOfAKind');
   });
 
-  it('places a fixed 100 jackpot wager and contributes 20 to the pool', () => {
+  it('places a fixed 100 jackpot wager and contributes the full wager to the pool', () => {
     const session = new ThreeCardPokerSession({ bankroll: STARTING_BANKROLL, seed: 1 });
     session.placeBet('ante');
     session.toggleJackpot();
     expect(session.snapshot().jackpotBet).toBe(true);
     expect(session.snapshot().bankroll).toBe(STARTING_BANKROLL - 100 - JACKPOT_WAGER);
+    expect(readJackpot().amount).toBe(JACKPOT_SEED);
     session.start();
     expect(readJackpot().amount).toBe(JACKPOT_SEED + JACKPOT_CONTRIBUTION);
+    expect(JACKPOT_CONTRIBUTION).toBe(JACKPOT_WAGER);
   });
 
   it('clears current bets and refunds chips', () => {
@@ -105,6 +111,9 @@ describe('betting session', () => {
     session.toggleJackpot();
     session.start();
     session.fold();
+    expect(session.snapshot().jackpotPending).toBe(true);
+    expect(session.snapshot().jackpot).toBeNull();
+    session.revealJackpot();
     const snap = session.snapshot();
     expect(snap.jackpot?.foldedOut).toBe(true);
     expect(snap.jackpot?.returned).toBe(0);
@@ -118,6 +127,8 @@ describe('betting session', () => {
     session.toggleJackpot();
     session.start();
     session.playHand();
+    expect(session.snapshot().jackpotPending).toBe(true);
+    session.revealJackpot();
     const snap = session.snapshot();
     expect(snap.jackpot?.hand?.category).toBe('threeOfAKind');
     expect(snap.jackpot?.returned).toBe(900);
@@ -140,6 +151,11 @@ describe('betting session', () => {
     expect(snap.pairPlus).toBe(500);
     expect(snap.sixCard).toBe(500);
     expect(snap.jackpotBet).toBe(true);
+    expect(snap.bankroll).toBe(session.snapshot().bankroll);
+    const poolBefore = readJackpot().amount;
+    session.start();
+    expect(session.snapshot().jackpotBet).toBe(true);
+    expect(readJackpot().amount).toBe(poolBefore + JACKPOT_CONTRIBUTION);
 
     const poor = new ThreeCardPokerSession({ bankroll: 200, seed: 3 });
     poor.placeBet('ante');
