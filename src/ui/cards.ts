@@ -3,7 +3,8 @@ import { cardBackPalette, cardBackTextureKey, CARD_BACK_WHITE, type CardBackColo
 import { RANKS, SUITS, isRed, type Card, type Rank, type Suit } from '../rules/cards';
 import { drawAceOfSpades } from './cardArt/aceOfSpades';
 import { drawBackPattern } from './cardArt/back';
-import { COURT_WIDTH, drawCourt } from './cardArt/courts';
+import { COURT_WIDTH } from './cardArt/courtParts';
+import { drawCourt, type CourtRank } from './cardArt/courts';
 import { drawGlyph } from './cardArt/glyphs';
 import { CARD_BLACK, CARD_RED, PAPER, drawSuit, type Ctx } from './cardArt/pen';
 import { pipLayout } from './cardArt/pips';
@@ -106,7 +107,7 @@ export function drawCardFace(rank: Rank, suit: Suit): HTMLCanvasElement {
       ctx.save();
       ctx.translate(COURT_X, COURT_Y);
       ctx.scale(scale, scale);
-      drawCourt(ctx, rank, suit, color);
+      drawCourt(ctx, rank as CourtRank, suit, color);
       ctx.restore();
     }
   });

@@ -1,56 +1,33 @@
 /**
- * 人頭牌。座標系為人物框 1020×1632，依實拍的 J、Q、K 比例逐筆描繪，
+ * 人頭牌的外框與組合，以及依實拍描繪的 J♥、Q♠、K♣。座標系為人物框 1020×1632，
  * 只畫上半身，再繞中心轉 180 度得到下半身。
  */
-import type { Rank, Suit } from '../../rules/cards';
+import type { Suit } from '../../rules/cards';
 import {
-  CARD_RED,
-  GOLD,
-  INK,
-  NAVY,
-  PALE_GOLD,
-  PAPER,
-  Pen,
-  drawSuit,
-  type Ctx,
-} from './pen';
+  BLACK, BLUE, COURT_HEIGHT, COURT_WIDTH, MIDDLE, RED, ermine, leaf, trefoil, type Layers,
+} from './courtParts';
+import { jackOfClubs, jackOfDiamonds, jackOfSpades } from './jacks';
+import { kingOfDiamonds, kingOfHearts, kingOfSpades } from './kings';
+import { GOLD, INK, NAVY, PALE_GOLD, PAPER, Pen, drawSuit, type Ctx } from './pen';
+import { queenOfClubs, queenOfDiamonds, queenOfHearts } from './queens';
 
-export const COURT_WIDTH = 1020;
-export const COURT_HEIGHT = 1632;
-const MIDDLE = COURT_HEIGHT / 2;
+/** J♥、Q♠、K♣ 照片上的配色。 */
+const robe = RED;
+const accent = BLUE;
 
-const RED = CARD_RED;
-const BLUE = '#26388f';
-const BLACK = '#231f20';
+export type CourtRank = 11 | 12 | 13;
+type Figure = (pen: Pen) => Layers;
 
-interface CourtColors {
-  robe: string;
-  accent: string;
-  hair: string;
-}
+/** 十二張各有自己的人物。J♥、Q♠、K♣ 依實拍描繪，其餘九張同一套畫風另外設計。 */
+export const COURT_FIGURES: Record<CourtRank, Record<Suit, Figure>> = {
+  11: { s: jackOfSpades, h: jackOfHearts, d: jackOfDiamonds, c: jackOfClubs },
+  12: { s: queenOfSpades, h: queenOfHearts, d: queenOfDiamonds, c: queenOfClubs },
+  13: { s: kingOfSpades, h: kingOfHearts, d: kingOfDiamonds, c: kingOfClubs },
+};
 
-/** 實拍的 J♥、Q♠、K♣ 用原配色；其他花色換袍色與髮色，四張才分得出來。 */
-export function courtColors(rank: Rank, suit: Suit): CourtColors {
-  const original: Suit = rank === 11 ? 'h' : rank === 12 ? 's' : 'c';
-  const sameColorPartner: Record<Suit, Suit> = { h: 'd', d: 'h', s: 'c', c: 's' };
-  const goldHair = rank === 11;
-  if (suit === original) {
-    return { robe: RED, accent: BLUE, hair: goldHair ? PALE_GOLD : PAPER };
-  }
-  if (suit === sameColorPartner[original]) {
-    return { robe: BLUE, accent: RED, hair: goldHair ? PALE_GOLD : PAPER };
-  }
-  if (suit === 'h' || suit === 's') {
-    return { robe: RED, accent: BLUE, hair: goldHair ? PAPER : PALE_GOLD };
-  }
-  return { robe: BLUE, accent: RED, hair: goldHair ? PAPER : PALE_GOLD };
-}
-
-export function drawCourt(ctx: Ctx, rank: Rank, suit: Suit, suitColor: string): void {
+export function drawCourt(ctx: Ctx, rank: CourtRank, suit: Suit, suitColor: string): void {
   const pen = new Pen(ctx);
-  const colors = courtColors(rank, suit);
-  const figure = rank === 11 ? jack : rank === 12 ? queen : king;
-  const layers = figure(pen, colors, suit);
+  const { base, over, skew = 0, belt } = COURT_FIGURES[rank][suit](pen);
 
   ctx.save();
   ctx.beginPath();
@@ -59,13 +36,19 @@ export function drawCourt(ctx: Ctx, rank: Rank, suit: Suit, suitColor: string): 
   bothHalves(ctx, () => {
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, COURT_WIDTH, MIDDLE + 0.6);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(COURT_WIDTH, 0);
+    ctx.lineTo(COURT_WIDTH, MIDDLE + skew + 0.6);
+    ctx.lineTo(0, MIDDLE - skew + 0.6);
+    ctx.closePath();
     ctx.clip();
-    layers.base();
+    base();
     ctx.restore();
   });
-  // 跨過中線的東西（袖子、腰帶、手）不裁切，上下兩份都完整畫。
-  bothHalves(ctx, layers.over);
+  belt?.();
+  if (over) {
+    bothHalves(ctx, over);
+  }
   bothHalves(ctx, () => {
     if (suit === 'd') {
       drawSuit(ctx, suit, 166, 205, 318, suitColor);
@@ -92,14 +75,10 @@ function bothHalves(ctx: Ctx, draw: () => void): void {
   ctx.restore();
 }
 
-interface Layers {
-  base: () => void;
-  over: () => void;
-}
-
 /* ---------------------------------------------------------------- J */
 
-function jack(pen: Pen, { robe, accent, hair }: CourtColors): Layers {
+function jackOfHearts(pen: Pen): Layers {
+  const hair = PALE_GOLD;
   const base = () => {
     // 右側斧柄與斧頭
     pen.shape(GOLD, 'M1016 74L942 106Q930 114 930 130V446L1016 500Z', 7, NAVY);
@@ -254,16 +233,10 @@ function jack(pen: Pen, { robe, accent, hair }: CourtColors): Layers {
   return { base, over };
 }
 
-function trefoil(pen: Pen, x: number, y: number, r: number, degrees: number): void {
-  pen.at(x, y, degrees, r / 14, () => {
-    pen.dots(GOLD, [[0, -16], [-15, 6], [15, 6]], 13);
-    pen.fill(GOLD, 'M-8 -8H8L6 28H-6Z');
-  });
-}
-
 /* ---------------------------------------------------------------- Q */
 
-function queen(pen: Pen, { robe, accent, hair }: CourtColors): Layers {
+function queenOfSpades(pen: Pen): Layers {
+  const hair = PAPER;
   const base = () => {
     // 右側藍頭巾
     pen.shape(accent, 'M812 116C850 210 872 320 868 440L770 440L760 340C800 310 812 250 812 116Z', 6);
@@ -393,23 +366,12 @@ function queen(pen: Pen, { robe, accent, hair }: CourtColors): Layers {
   return { base, over };
 }
 
-function leaf(pen: Pen, x: number, y: number, scale: number, degrees: number): void {
-  pen.at(x, y, degrees, scale, () =>
-    pen.fill(PALE_GOLD, 'M-6 -16C6 -12 14 4 13 18C12 32 -6 34 -11 25C-10 17 2 14 1 4C1 -4 -4 -10 -6 -16Z'),
-  );
-}
-
-function ermine(pen: Pen, x: number, y: number, degrees: number, scale: number): void {
-  pen.at(x, y, degrees, scale, () =>
-    pen.fill(NAVY, 'M0 -34C4 -14 12 6 22 20L9 17L0 32L-9 17L-22 20C-12 6 -4 -14 0 -34Z'),
-  );
-}
-
 /* ---------------------------------------------------------------- K */
 
-function king(pen: Pen, { robe, accent, hair }: CourtColors, suit: Suit): Layers {
+function kingOfClubs(pen: Pen): Layers {
+  const hair = PAPER;
   const pip = (x: number, y: number, height: number, degrees = 0) =>
-    drawSuit(pen.ctx, suit, x, y, height, PAPER, degrees);
+    drawSuit(pen.ctx, 'c', x, y, height, PAPER, degrees);
 
   const base = () => {
     // 袍身
@@ -454,7 +416,7 @@ function king(pen: Pen, { robe, accent, hair }: CourtColors, suit: Suit): Layers
     pen.dots(BLACK, [[380, 78], [364, 66], [778, 86], [794, 74]], 14);
     pen.line(PALE_GOLD, 12, 'M386 112C420 134 448 116 456 78C466 116 500 124 516 122C546 120 566 106 573 74C582 106 612 124 642 122C668 120 684 104 689 78C696 110 726 134 768 114');
     pen.fill(RED, 'M392 137Q570 128 762 140L750 163Q570 150 402 160Z');
-    pen.fill(accent === RED ? NAVY : accent, 'M402 160Q570 150 750 163L742 186Q570 168 408 178Z');
+    pen.fill(accent, 'M402 160Q570 150 750 163L742 186Q570 168 408 178Z');
     // 臉
     pen.fill(PAPER, 'M408 178Q570 166 634 178L660 400C650 450 600 464 560 450L510 398L460 456C390 460 340 440 340 400C342 362 372 356 414 352Z');
     // 右側頭髮

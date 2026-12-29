@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   CARD_ASPECT,
   CARD_DISPLAY_HEIGHT,
@@ -10,7 +10,8 @@ import {
   pipLayout,
 } from '../src/ui/cards';
 import { SUITS, type Rank } from '../src/rules/cards';
-import { courtColors } from '../src/ui/cardArt/courts';
+import { COURT_FIGURES } from '../src/ui/cardArt/courts';
+import { Pen } from '../src/ui/cardArt/pen';
 
 describe('standard card proportions', () => {
   it('uses the 2.5 by 3.5 poker ratio for texture and table size', () => {
@@ -78,17 +79,40 @@ describe('standard pip layouts', () => {
   });
 });
 
-describe('court cards', () => {
-  it('keeps the photographed colours for J♥, Q♠ and K♣', () => {
-    for (const [rank, suit] of [[11, 'h'], [12, 's'], [13, 'c']] as const) {
-      expect(courtColors(rank, suit).robe).toBe(CARD_RED);
-    }
+/** 只記下每一筆畫了什麼的假畫布，用來比較兩張圖是否不同。 */
+function recordStrokes(draw: (pen: Pen) => void): string {
+  const calls: string[] = [];
+  const target: Record<string, unknown> = {};
+  const ctx = new Proxy(target, {
+    get: (_, key) => (...args: unknown[]) => {
+      calls.push(`${String(key)}(${args.map((arg) => (arg instanceof FakePath ? arg.d : String(arg))).join()})`);
+    },
+    set: () => true,
   });
+  draw(new Pen(ctx as unknown as CanvasRenderingContext2D));
+  return calls.join('\n');
+}
 
-  it('gives each of the four suits its own look', () => {
-    for (const rank of [11, 12, 13] as Rank[]) {
-      const looks = SUITS.map((suit) => JSON.stringify(courtColors(rank, suit)));
-      expect(new Set(looks).size).toBe(4);
-    }
+class FakePath {
+  constructor(readonly d: string) {}
+}
+
+describe('court cards', () => {
+  beforeAll(() => vi.stubGlobal('Path2D', FakePath));
+  afterAll(() => vi.unstubAllGlobals());
+
+  it('draws a different figure on each of the 12 court cards', () => {
+    const drawings = ([11, 12, 13] as const).flatMap((rank) =>
+      SUITS.map((suit) =>
+        recordStrokes((pen) => {
+          const { base, over, belt } = COURT_FIGURES[rank][suit](pen);
+          base();
+          over?.();
+          belt?.();
+        }),
+      ),
+    );
+    expect(drawings.every((drawing) => drawing.split('\n').length > 100)).toBe(true);
+    expect(new Set(drawings).size).toBe(12);
   });
 });
