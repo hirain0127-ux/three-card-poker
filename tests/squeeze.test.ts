@@ -3,7 +3,6 @@ import {
   SQUEEZE_INDEX_RATIO,
   SQUEEZE_MAX_PEEK_RATIO,
   SQUEEZE_EDGE_INSET,
-  SQUEEZE_NUMBER_EDGES,
 } from '../src/config/game';
 import {
   DEFAULT_SQUEEZE_CONFIG,
@@ -20,12 +19,8 @@ import {
   type SqueezeState,
 } from '../src/game/squeeze';
 import { RANKS, SUITS, type Rank } from '../src/rules/cards';
-import {
-  BODY_LEFT,
-  EDGE_INSET,
-  indexNumberBox,
-  indexSuitBox,
-} from '../src/ui/cardArt/cardFaces';
+import { EDGE_INSET } from '../src/ui/cardArt/cardFaces';
+import { BODY_LEFT, indexNumberBox, indexSuitBox } from '../src/ui/cardArt/cardLayout';
 import { indexOutline, type Point } from './indexOutline';
 
 const config: SqueezeConfig = { cardWidth: 300, catchRatio: 0.15, indexRatio: 0.2, maxPeekRatio: 0.25, catchPauseMs: 150 };
@@ -44,20 +39,12 @@ function slowPull(state: SqueezeState, distance: number, from = 0, cfg = config)
 }
 
 describe('squeeze settings', () => {
-  it('measures the number where the card art really draws it', () => {
+  it('uses the same transparent card edge as the drawing', () => {
     expect(SQUEEZE_EDGE_INSET * 750).toBeCloseTo(EDGE_INSET, 6);
-    for (const [edges, rank] of [
-      [SQUEEZE_NUMBER_EDGES.usual, 7],
-      [SQUEEZE_NUMBER_EDGES.ace, 14],
-      [SQUEEZE_NUMBER_EDGES.ten, 10],
-    ] as const) {
-      expect(edges.left * 750).toBeCloseTo(indexNumberBox(rank).left, 1);
-      expect(edges.right * 750).toBeCloseTo(indexNumberBox(rank).right, 1);
-    }
   });
 
   it('ends with whole corner numbers but no centre pip', () => {
-    const widest = Math.max(indexNumberBox(10).right, indexSuitBox().right) / 750;
+    const widest = Math.max(...RANKS.map((rank) => indexNumberBox(rank).right), ...SUITS.map((suit) => indexSuitBox(suit).right)) / 750;
     expect(SQUEEZE_INDEX_RATIO).toBeGreaterThan(widest);
     expect(SQUEEZE_MAX_PEEK_RATIO).toBeGreaterThan(widest);
     expect(SQUEEZE_INDEX_RATIO).toBeLessThan(BODY_LEFT / 750);
@@ -96,8 +83,6 @@ function numberShown(outline: readonly Point[], state: SqueezeState, cfg: Squeez
   return open.length === 0 ? 0 : (Math.max(...open) - left) / (Math.max(...xs) - left);
 }
 
-const deck = RANKS.flatMap((rank) => SUITS.map((suit) => ({ rank, suit, name: `${rank}${suit}` })));
-
 describe('pulling to the right', () => {
   it.each([...RANKS])('never moves the first or second card up or down on screen, rank %i', (rank) => {
     const cfg = configFor(rank);
@@ -117,17 +102,17 @@ describe('pulling to the right', () => {
 });
 
 describe('second card at the catch', () => {
-  it.each(deck)('shows 72 to 78 percent of the drawn number, $name', ({ rank, suit }) => {
+  it.each([...RANKS])('shows 72 to 78 percent of the drawn number, rank %i', (rank) => {
     const cfg = configFor(rank);
     const state = dragSqueeze(createSqueezeState(), 400, 0, cfg);
     expect(state.stage).toBe('catch');
-    const outline = indexOutline({ rank, suit });
+    const number = indexOutline(rank);
     // 輪廓真的讀到了，而且跟排版用的字框一致
-    const xs = outline.number.map(({ x }) => x);
+    const xs = number.map(({ x }) => x);
     expect(Math.abs(Math.min(...xs) - indexNumberBox(rank).left)).toBeLessThan(1);
     expect(Math.abs(Math.max(...xs) - indexNumberBox(rank).right)).toBeLessThan(1);
 
-    const shown = numberShown(outline.number, state, cfg);
+    const shown = numberShown(number, state, cfg);
     expect(shown).toBeGreaterThanOrEqual(0.72);
     expect(shown).toBeLessThanOrEqual(0.78);
   });
@@ -135,7 +120,7 @@ describe('second card at the catch', () => {
   it('never covers the number again after the catch, and ends with it in full', () => {
     for (const rank of RANKS) {
       const cfg = configFor(rank);
-      const { number } = indexOutline({ rank, suit: 'h' });
+      const number = indexOutline(rank);
       let state = tickSqueeze(dragSqueeze(createSqueezeState(), 400, 0, cfg), 1000, cfg);
       let last = numberShown(number, state, cfg);
       for (let step = 0; step < 60; step += 1) {

@@ -1,34 +1,12 @@
-import { INDEX_SCALE, INDEX_TOP, INDEX_X, cardFaceFile } from '../src/ui/cardArt/cardFaces';
-import type { Card } from '../src/rules/cards';
-
-const sources = import.meta.glob<string>('../public/cards/*.svg', { query: '?raw', import: 'default', eager: true });
+import { INDEX_GLYPHS, indexGlyphShift } from '../src/ui/cardArt/cardLayout';
+import type { Rank } from '../src/rules/cards';
 
 export interface Point {
   x: number;
   y: number;
 }
-type Matrix = [number, number, number, number, number, number];
 
-const multiply = (m: Matrix, n: Matrix): Matrix => [
-  m[0] * n[0] + m[2] * n[1],
-  m[1] * n[0] + m[3] * n[1],
-  m[0] * n[2] + m[2] * n[3],
-  m[1] * n[2] + m[3] * n[3],
-  m[0] * n[4] + m[2] * n[5] + m[4],
-  m[1] * n[4] + m[3] * n[5] + m[5],
-];
-
-function transformOf(tag: string): Matrix {
-  const [, kind, body] = tag.match(/\stransform="(\w+)\(([^)]*)\)"/) ?? [];
-  const n = (body ?? '').split(/[\s,]+/).map(Number);
-  if (!kind) return [1, 0, 0, 1, 0, 0];
-  if (kind === 'translate') return [1, 0, 0, 1, n[0]!, n[1] ?? 0];
-  if (kind === 'scale') return [n[0]!, 0, 0, n[1] ?? n[0]!, 0, 0];
-  if (kind === 'matrix') return n as Matrix;
-  throw new Error(`unsupported transform ${kind}`);
-}
-
-/** 沿著路徑取密集的點。只支援這副牌用到的 M L H V C Z；其他指令回傳 null。 */
+/** 沿著路徑取密集的點。只支援角標字用到的 M L H V C Z；其他指令回傳 null。 */
 function sample(d: string): Point[] | null {
   const tokens = d.match(/[a-z]|-?(?:\d*\.)?\d+(?:e-?\d+)?/gi) ?? [];
   const points: Point[] = [];
@@ -89,31 +67,23 @@ function sample(d: string): Point[] | null {
   return points;
 }
 
-/** 從實際出貨的 SVG 取出左上角標的輪廓，換算成 750×1050 牌面座標。 */
-export function indexOutline(card: Card): { number: Point[]; suit: Point[] } {
-  const source = sources[`../public/cards/${cardFaceFile(card)}`]!;
-  const stack: Matrix[] = [[1, 0, 0, 1, 0, 0]];
-  const number: Point[] = [];
-  const suit: Point[] = [];
-  for (const [tag] of source.matchAll(/<g\b[^>]*>|<\/g>|<path\b[^>]*>/g)) {
-    if (tag === '</g>') {
-      stack.pop();
-      continue;
-    }
-    const matrix = multiply(stack[stack.length - 1]!, transformOf(tag));
-    if (tag.startsWith('<g')) {
-      if (!tag.endsWith('/>')) stack.push(matrix);
-      continue;
-    }
-    const points = sample(tag.match(/\sd="([^"]*)"/)?.[1] ?? '')?.map(({ x, y }) => ({
-      x: matrix[0] * x + matrix[2] * y + matrix[4],
-      y: matrix[1] * x + matrix[3] * y + matrix[5],
-    }));
-    if (!points?.length || !points.every(({ x, y }) => x > 5 && x < 50 && y > 25 && y < 140)) {
-      continue;
-    }
-    const target = Math.min(...points.map(({ y }) => y)) < 85 ? number : suit;
-    target.push(...points.map(({ x, y }) => ({ x: INDEX_X + (x - 30) * INDEX_SCALE, y: INDEX_TOP + (y - 30) * INDEX_SCALE })));
+/** 角標數字實際畫出來的輪廓點，750×1050 牌面座標。筆畫依粗細往兩側展開。 */
+export function indexOutline(rank: Rank): Point[] {
+  const { fill, strokes = [] } = INDEX_GLYPHS[rank];
+  const points = fill ? sample(fill)! : [];
+  for (const { d, width } of strokes) {
+    const line = sample(d)!;
+    line.slice(1).forEach((point, i) => {
+      const from = line[i]!;
+      const length = Math.hypot(point.x - from.x, point.y - from.y);
+      if (length < 1e-9) return;
+      const nx = (-(point.y - from.y) / length) * (width / 2);
+      const ny = ((point.x - from.x) / length) * (width / 2);
+      for (const { x, y } of [from, point]) {
+        points.push({ x: x + nx, y: y + ny }, { x: x - nx, y: y - ny });
+      }
+    });
   }
-  return { number, suit };
+  const shift = indexGlyphShift(rank);
+  return points.map(({ x, y }) => ({ x: x + shift.x, y: y + shift.y }));
 }

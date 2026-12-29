@@ -7,9 +7,9 @@ import {
   SQUEEZE_FLING_WINDOW_MS,
   SQUEEZE_INDEX_RATIO,
   SQUEEZE_MAX_PEEK_RATIO,
-  SQUEEZE_NUMBER_EDGES,
 } from '../config/game';
 import type { Rank } from '../rules/cards';
+import { FACE_WIDTH, indexNumberBox } from '../ui/cardArt/cardLayout';
 
 /**
  * first：只有第一張在動，露出第二張。
@@ -39,11 +39,10 @@ export interface SqueezeState {
   catchTriggered: boolean;
 }
 
-/** 第一張往右拉到第二張的數字露出 3/4 的位置。10 比較寬，A 也略寬，各自計算。 */
+/** 第一張往右拉到第二張的數字露出 3/4 的位置。每個字的寬度不同，直接用牌面實際畫的範圍算。 */
 export function catchRatioFor(secondRank: Rank): number {
-  const { usual, ace, ten } = SQUEEZE_NUMBER_EDGES;
-  const { left, right } = secondRank === 14 ? ace : secondRank === 10 ? ten : usual;
-  return left + (right - left) * SQUEEZE_CATCH_PORTION - SQUEEZE_EDGE_INSET;
+  const { left, right } = indexNumberBox(secondRank);
+  return (left + (right - left) * SQUEEZE_CATCH_PORTION) / FACE_WIDTH - SQUEEZE_EDGE_INSET;
 }
 
 export const DEFAULT_SQUEEZE_CONFIG: SqueezeConfig = {

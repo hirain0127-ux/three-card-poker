@@ -142,3 +142,26 @@ export function drawSuit(
   ctx.fill(pathOf(shape.d));
   ctx.restore();
 }
+
+/** 把花色剛好放進指定的寬高，(x, y) 為中心；down 時倒過來。 */
+export function drawSuitSized(
+  ctx: Ctx,
+  suit: Suit,
+  x: number,
+  y: number,
+  size: { width: number; height: number },
+  color: string,
+  down = false,
+): void {
+  const shape = SUIT_SHAPES[suit];
+  ctx.save();
+  ctx.translate(x, y);
+  if (down) {
+    ctx.rotate(Math.PI);
+  }
+  ctx.scale(size.width / (shape.height * shape.ratio), size.height / shape.height);
+  ctx.translate(-shape.cx, -shape.cy);
+  ctx.fillStyle = color;
+  ctx.fill(pathOf(shape.d));
+  ctx.restore();
+}
