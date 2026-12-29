@@ -103,7 +103,7 @@ describe('pulling to the right', () => {
 });
 
 describe('second card at the catch', () => {
-  it.each([...RANKS])('shows 72 to 78 percent of the drawn number, rank %i', (rank) => {
+  it.each([...RANKS])('shows 63 to 67 percent of the drawn number, rank %i', (rank) => {
     const cfg = configFor(rank);
     const state = dragSqueeze(createSqueezeState(), 400, 0, cfg);
     expect(state.stage).toBe('catch');
@@ -114,8 +114,8 @@ describe('second card at the catch', () => {
     expect(Math.abs(Math.max(...xs) - indexNumberBox(rank).right)).toBeLessThan(1);
 
     const shown = numberShown(number, state, cfg);
-    expect(shown).toBeGreaterThanOrEqual(0.72);
-    expect(shown).toBeLessThanOrEqual(0.78);
+    expect(shown).toBeGreaterThanOrEqual(0.63);
+    expect(shown).toBeLessThanOrEqual(0.67);
   });
 
   it('never covers the number again after the catch, and ends with it in full', () => {

@@ -187,7 +187,7 @@ export class SqueezeView {
       image.setPosition(HAND_SPRITES[name].x + handAway(name) * (1 - progress), HAND_SPRITES[name].y + VIDEO_TOP);
       if (name.endsWith('back')) {
         // 牌後那層在牌底下多補了一段，等牌快就位才出現
-        image.setAlpha(Math.max(0, (progress - 0.8) / 0.2));
+        image.setAlpha(Math.max(0, (progress - 0.88) / 0.12));
       }
     });
   }

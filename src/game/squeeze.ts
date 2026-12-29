@@ -13,7 +13,7 @@ import { FACE_WIDTH, indexNumberBox } from '../ui/cardArt/cardLayout';
 
 /**
  * first：只有第一張在動，露出第二張。
- * catch：第二張的角標被第一張逐步讓出，數字露出左邊約 3/4 時短暫卡住。
+ * catch：第二張的角標被第一張逐步讓出，數字露出左邊約 65% 時短暫卡住。
  * second：第二張跟著動，露出第三張；第二張的數字同時慢慢開到完整。
  * done：咪牌結束。
  */
@@ -39,7 +39,7 @@ export interface SqueezeState {
   catchTriggered: boolean;
 }
 
-/** 第一張往右拉到第二張的數字露出 3/4 的位置。每個字的寬度不同，直接用牌面實際畫的範圍算。 */
+/** 第一張往右拉到第二張的數字露出約 65% 的位置。每個字的寬度不同，直接用牌面實際畫的範圍算。 */
 export function catchRatioFor(secondRank: Rank): number {
   const { left, right } = indexNumberBox(secondRank);
   return (left + (right - left) * SQUEEZE_CATCH_PORTIONS[secondRank]) / FACE_WIDTH - SQUEEZE_EDGE_INSET;

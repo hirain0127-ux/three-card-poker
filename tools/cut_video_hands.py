@@ -16,11 +16,11 @@ resource.setrlimit(resource.RLIMIT_AS, (3 << 30, 3 << 30))
 W, H = 720, 1280
 UP = 2  # 輸出解析度是影片的幾倍
 # 遊戲的牌疊在影片那疊牌上：中心、倍率、傾角
-CENTER, SCALE, TILT = (360, 722), 1.225, np.radians(-12.7)
+CENTER, SCALE, TILT = (389.5, 677.5), 1.25, 0.0
 CARD = (472 / SCALE, 472 * 1.4 / SCALE)
 GAME_CENTER = (353, 455)
 # 影片只拍到手腕，往下拉長到最高的手機畫面底部
-ARM_FROM, ARM_TO = 980, 1435
+ARM_FROM, ARM_TO = 1030, 1380
 
 
 def frame(video, number):
@@ -46,7 +46,7 @@ def skin_mask(a):
     r, g, b = (nd.gaussian_filter(a[..., i], 1.0) for i in range(3))
     y = .299 * r + .587 * g + .114 * b
     m = (r - b > .17 * y + 6) & (y > 38) & (r - g > 6)
-    m[:400] = False
+    m[:360] = False
     m = nd.binary_opening(m, iterations=2)
     label, n = nd.label(m)
     size = nd.sum(m, label, range(1, n + 1))
@@ -77,47 +77,60 @@ def bleed(rgb, m, px=3.5):
 
 def main():
     video, out = sys.argv[1:3]
-    a = frame(video, int(sys.argv[3]) if len(sys.argv) > 3 else 156)
+    a = frame(video, int(sys.argv[3]) if len(sys.argv) > 3 else 176)
     rgb = np.stack([up(a[..., c]) for c in range(3)], -1)
     yy, xx = np.mgrid[0:H * UP, 0:W * UP].astype(np.float32) / UP
     skin = skin_mask(a)
 
     # 左拇指左緣緊貼原牌的黑色印刷，顏色分不開，照放大的影格描
-    skin &= ~poly([(360, 672), (351, 690), (343, 708), (337, 724), (332, 738), (327, 758), (323, 772), (319, 785), (315, 796), (310, 806), (306, 817), (301, 828),
-                   (295, 840), (288, 855), (284, 860), (250, 860), (230, 672)])
-    skin &= ~poly([(360, 672), (371, 654), (378, 643), (386, 636), (395, 629), (404, 624), (415, 620), (360, 612)])
+    skin &= ~poly([(430, 599), (420, 607), (412, 616), (402, 629), (394, 641), (388, 651), (381, 662), (375, 676), (370, 688), (365, 699),
+                   (361, 711), (359, 722), (356, 733), (353, 745), (350, 755), (347, 765), (343, 775), (339, 786), (335, 796), (330, 803),
+                   (320, 820), (308, 838), (298, 850), (282, 844), (260, 837), (250, 828), (225, 806), (225, 560), (430, 560)])
+    skin &= ~poly([(499, 609), (505, 622), (509, 642), (510, 656), (508, 674), (505, 692), (500, 710), (491, 730), (483, 748), (476, 762),
+                   (472, 778), (466, 790), (462, 810), (460, 828), (455, 860), (480, 870), (540, 700), (525, 609)])
 
     u = (xx - CENTER[0]) * np.cos(TILT) + (yy - CENTER[1]) * np.sin(TILT)
     v = -(xx - CENTER[0]) * np.sin(TILT) + (yy - CENTER[1]) * np.cos(TILT)
     card = (abs(u) < CARD[0] / 2) & (abs(v) < CARD[1] / 2)
 
+    # 牌底下補色用的範圍：照遊戲牌的圓角縮進一點，圓角外才不會透出膚色
+    r = 20 / SCALE
+    du, dv = abs(u) - CARD[0] / 2 + r + 2, abs(v) - CARD[1] / 2 + r + 2
+    below = np.hypot(du.clip(0), dv.clip(0)) < r
+
     # 右手在這條線右邊：從右拇指左側往下，經過牌的右緣
-    right = skin & poly([(300, 400), (720, 400), (720, 1100), (672, 1000), (668, 958), (596, 950), (500, 640), (425, 520), (418, 462), (300, 462)])
-    pinky = skin & poly([(424, 978), (500, 958), (596, 950), (668, 956), (676, 1000), (660, 1075), (437, 1075), (434, 1015), (424, 985)]) & ~right
-    left = skin & ~right & ~pinky
-    # 影片的牌比遊戲的牌大一點點，右食指被它多遮住的那一條用旁邊的膚色補上
-    under = poly([(312, 455), (322, 446), (345, 438), (380, 431), (425, 423), (432, 419), (440, 416), (440, 440), (318, 472)])
-    # 食指和拇指交界夾著一點白牌，一起補掉
-    core = inside(right, 3) & ~poly([(426, 414), (439, 414), (439, 432), (426, 432)])
+    # 小指下緣在陰影裡，膚色遮罩會缺一角
+    skin |= poly([(466, 960), (560, 960), (585, 1002), (540, 1011), (472, 1010)])
+    # 右手掌根也在陰影裡，照影格描邊
+    skin |= poly([(640, 880), (654, 850), (720, 900), (720, 1022), (700, 990), (680, 960), (660, 930), (648, 905)])
+    right = skin & poly([(372, 444), (376, 420), (400, 396), (440, 370), (520, 364), (620, 364), (720, 400), (720, 1100), (672, 1010), (650, 936),
+                         (560, 936), (556, 604), (480, 560), (478, 447)])
+    pinky = skin & poly([(461, 932), (583, 932), (645, 938), (648, 985), (620, 1006), (540, 1024), (471, 1024), (468, 985), (464, 950)]) & ~right
+    # 拇指尖以上和牌右緣外的膚色碎片不屬於左手
+    left = skin & ~right & ~pinky & (yy > 585) & ~((xx > 520) & (yy < 1000))
+    # 影片裡第二張牌的左下角遮住一條食指根部，遊戲的牌沒遮到那裡，用旁邊的膚色補上
+    under = poly([(170, 709), (188, 697), (207, 686), (207, 800), (203, 799)])
+    core = inside(left, 3)
     i = nd.distance_transform_edt(~core, return_distances=False, return_indices=True)
     smooth = np.stack([nd.gaussian_filter(rgb[..., c][i[0], i[1]], 2 * UP) for c in range(3)], -1)
     rgb = np.where((under & ~core)[..., None], smooth, rgb)
-    right |= under
+    left |= under
     # 食指根部那塊在牌的左緣後面，虎口以下才壓在牌上
-    knuckle = left & (yy < 826 + (212 - xx).clip(0, 24) * .3) & (xx < 212)
+    knuckle = left & (yy < 800 + (207 - xx).clip(0, 24) * .3) & (xx < 207)
     # 牌右緣和右手掌之間是手指與陰影：整塊照影片留著，背景露出來的地方壓黑
-    gap = poly([(536, 622), (562, 652), (592, 674), (614, 712), (616, 742), (613, 762), (622, 795), (642, 835),
-                (662, 872), (692, 912), (720, 945), (720, 952), (600, 948)])
+    gap = poly([(566, 604), (592, 642), (612, 662), (627, 686), (621, 715), (624, 750), (636, 790), (654, 825),
+                (676, 862), (696, 895), (720, 930), (720, 940), (566, 936)])
     # 往右手掌底下多延伸一段，兩塊之間才不會露出桌面
-    deep = gap | (nd.binary_dilation(gap, iterations=14 * UP) & poly([(536, 622), (720, 622), (720, 948), (600, 948)]))
-    clutter = gap & poly([(588, 783), (628, 783), (652, 830), (668, 862), (590, 857)])
-    dark = (deep & ~skin) | clutter
+    deep = gap | (nd.binary_dilation(gap, iterations=14 * UP) & poly([(566, 604), (720, 604), (720, 940), (566, 936)]))
+    dark = deep & ~skin
     lum = rgb @ np.array([.299, .587, .114], np.float32)
     tone = np.minimum(lum, 20)[..., None] * np.array([1.12, .8, .74], np.float32)
     k = nd.gaussian_filter(dark.astype(np.float32), 1.2 * UP)[..., None]
     rgb = np.where(deep[..., None], rgb * (1 - k) + tone * k, rgb)
 
-    front_right = right & ~gap & ~((xx < 437 - (yy - 430) * .45) & (yy < 455)) & ~(xx < 415)
+    # 牌後的右食指：右拇指輪廓以左，上段沿指節的摺線切，手滑進來時前層單獨出現也不像被切斷
+    index = poly([(360, 360), (604, 360), (600, 390), (598, 408), (565, 408), (558, 404), (540, 401), (515, 405), (505, 413), (498, 424), (493, 437), (490, 450), (490, 470), (360, 470)])
+    front_right = right & ~gap & ~index
     parts = {
         'left-back': (knuckle | pinky, True),
         'right-back': (right | deep, True),
@@ -125,6 +138,7 @@ def main():
         'right-front': (front_right, False),
     }
     hands = right | left | pinky | deep
+    same = {'left': left | pinky, 'right': right | deep}
     for name, (m, back) in parts.items():
         base = bleed(rgb, hands)
         if back:
@@ -132,9 +146,10 @@ def main():
         alpha = soften(m)
         if back:
             # 後層往同一隻手的前層底下多延伸一段，接縫才不會變透明
-            alpha = soften(hands) * np.clip((16 - nd.distance_transform_edt(~m) / UP) / 5, 0, 1)
+            # 只在同一隻手的範圍內延伸，不然右手移動時會帶著一塊左手小指
+            alpha = soften(same[name.split('-')[0]]) * np.clip((16 - nd.distance_transform_edt(~m) / UP) / 5, 0, 1)
             # 往牌底下（和前景的手底下）多補一段，遊戲的牌跟影片的牌差幾個像素也不會露縫
-            hidden = card | (left & ~knuckle) | front_right
+            hidden = below | (left & ~knuckle) | front_right
             d = nd.distance_transform_edt(~inside(m, 2)) / UP
             alpha = np.maximum(alpha, np.where(hidden, np.clip((34 - d) / 6, 0, 1), 0) * np.where(card, 1, soften(hands)))
         else:
