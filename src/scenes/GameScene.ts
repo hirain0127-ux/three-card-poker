@@ -100,39 +100,39 @@ export class GameScene extends Phaser.Scene {
 
   private drawTable(): void {
     this.add.image(360, 640, 'table-felt');
-    this.add.ellipse(360, 292, 430, 150, 0x0a3b28, 0.28).setStrokeStyle(2, 0xd4b36a, 0.55);
+    this.add.ellipse(360, 318, 430, 140, 0x0a3b28, 0.28).setStrokeStyle(2, 0xd4b36a, 0.55);
     this.add.ellipse(360, 560, 430, 150, 0x0a3b28, 0.22).setStrokeStyle(2, 0xd4b36a, 0.45);
   }
 
   private buildHud(): void {
     addCasinoLabel(this, 360, 46, 'HB POKER CLUB', 18, '#f0d48a');
     addCasinoLabel(this, 360, 72, '三張撲克', 30, '#f6e7c1');
-    this.poolText = addLabel(this, 250, 108, '', 20, '#ffe08a');
-    this.bankrollText = addLabel(this, 150, 128, '', 24, '#f7f1de');
-    addButton(this, 560, 128, 180, 52, '重置籌碼', 0x7a2e2e, () => {
+    this.poolText = addLabel(this, 360, 104, '', 20, '#ffe08a');
+    this.bankrollText = addLabel(this, 150, 146, '', 22, '#f7f1de');
+    addButton(this, 560, 146, 180, 48, '重置籌碼', 0x7a2e2e, () => {
       this.session.resetChips();
       this.jackpotOverlay.setVisible(false);
       this.refresh();
     });
-    addButton(this, 150, 180, 200, 56, '賠率表', 0x1f4f7a, () => {
+    addButton(this, 150, 196, 200, 52, '賠率表', 0x1f4f7a, () => {
       this.payoutOverlay.setVisible(true);
     });
-    addButton(this, 570, 180, 200, 56, '規則說明', 0x1f4f7a, () => {
+    addButton(this, 570, 196, 200, 52, '規則說明', 0x1f4f7a, () => {
       this.scene.pause();
       this.scene.launch('rules');
     });
-    this.messageText = addLabel(this, 360, 228, '', 20, '#f7f1de');
+    this.messageText = addLabel(this, 360, 226, '', 18, '#f7f1de');
   }
 
   private buildCards(): void {
-    addCasinoLabel(this, 360, 250, '莊家 DEALER', 18, '#e6d3a3');
+    addCasinoLabel(this, 360, 258, '莊家 DEALER', 16, '#e6d3a3');
     this.dealerCardsLayer = this.add.container(360, 312);
-    this.dealerHandText = addLabel(this, 360, 372, '', 18, '#f7f1de');
-    this.communityLabel = addLabel(this, 360, 394, 'JP 公共牌', 16, '#d7c48a');
-    this.communityLayer = this.add.container(360, 438);
-    addCasinoLabel(this, 360, 528, '玩家 PLAYER', 18, '#e6d3a3');
-    this.playerCardsLayer = this.add.container(360, 588);
-    this.playerHandText = addLabel(this, 360, 652, '', 18, '#f7f1de');
+    this.dealerHandText = addLabel(this, 360, 382, '', 16, '#f7f1de');
+    this.communityLabel = addLabel(this, 360, 404, 'JP 公共牌', 14, '#d7c48a');
+    this.communityLayer = this.add.container(360, 456);
+    addCasinoLabel(this, 360, 512, '玩家 PLAYER', 16, '#e6d3a3');
+    this.playerCardsLayer = this.add.container(360, 568);
+    this.playerHandText = addLabel(this, 360, 630, '', 16, '#f7f1de');
   }
 
   private buildBets(): void {
@@ -323,7 +323,7 @@ export class GameScene extends Phaser.Scene {
     const snap = this.session.snapshot();
     this.poolText.setText(`共用彩池 JP  ${formatAmount(snap.jackpotPool.amount)}`);
     this.bankrollText.setText(`籌碼 ${formatAmount(snap.bankroll)}`);
-    this.messageText.setText(snap.message);
+    this.messageText.setText(snap.phase === 'settled' ? '' : snap.message);
     this.anteAmountText.setText(formatAmount(snap.ante));
     this.pairAmountText.setText(formatAmount(snap.pairPlus));
     this.jpAmountText.setText(snap.jackpotBet ? formatAmount(JACKPOT_WAGER) : '未押');
@@ -338,7 +338,7 @@ export class GameScene extends Phaser.Scene {
       snap.communityCards,
       snap.phase === 'settled' && Boolean(snap.jackpot?.wagered),
       2,
-      0.78,
+      0.68,
     );
     if (!showCommunity && snap.phase !== 'settled') {
       this.communityLayer.removeAll(true);
@@ -349,7 +349,7 @@ export class GameScene extends Phaser.Scene {
       const qualify = snap.settlement?.dealerQualified ? '合格' : '不合格';
       this.dealerHandText.setText(`莊家：${formatHand3(snap.dealerHand)}（${qualify}）`);
     } else {
-      this.dealerHandText.setText(snap.dealerCards.length ? '莊家蓋牌' : '');
+      this.dealerHandText.setText('');
     }
 
     this.chipButtons.forEach(({ chip, image, glow }) => {
