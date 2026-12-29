@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from './config/game';
+import { GAME_FPS, GAME_HEIGHT, GAME_WIDTH } from './config/game';
 import { GameScene } from './scenes/GameScene';
 import { RulesScene } from './scenes/RulesScene';
 import { RENDER_SCALE, installSharpText } from './ui/hiDpi';
@@ -35,6 +35,7 @@ async function boot(): Promise<void> {
     type: Phaser.AUTO,
     parent: 'game',
     backgroundColor: '#071910',
+    fps: GAME_FPS,
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,

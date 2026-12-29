@@ -54,6 +54,12 @@ function measureGameHeight(): number {
   return gameHeightFor(parent?.clientWidth || window.innerWidth, parent?.clientHeight || window.innerHeight);
 }
 
+/**
+ * Phaser 預設會把每格時間壓到約 16 毫秒（剛載入、切回分頁，或每秒不到 5 格時），
+ * 慢的手機上開牌會變成慢動作。關掉後計時一律照實際時間走。
+ */
+export const GAME_FPS = { smoothStep: false };
+
 export const SQUEEZE_STORAGE_KEY = 'three-card-poker-squeeze-v1';
 
 /** 咪牌快速右滑結束的速度門檻，單位為遊戲座標像素／毫秒。 */
