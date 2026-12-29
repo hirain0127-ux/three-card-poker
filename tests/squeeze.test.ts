@@ -18,9 +18,15 @@ import {
   type SqueezeConfig,
   type SqueezeState,
 } from '../src/game/squeeze';
-import { RANKS, SUITS, type Rank, type Suit } from '../src/rules/cards';
-import { GLYPH_HEIGHT, glyphWidth } from '../src/ui/cardArt/glyphs';
-import { INDEX_CORNER, INDEX_SUIT_Y, INDEX_TOP, INDEX_X, indexSuitSize, pipLayout } from '../src/ui/cardArt/pips';
+import { RANKS } from '../src/rules/cards';
+import {
+  BODY_LEFT,
+  BODY_TOP,
+  GLYPH_HEIGHT,
+  INDEX_TOP,
+  indexNumberBox,
+  indexSuitBox,
+} from '../src/ui/cardArt/cardFaces';
 
 const config: SqueezeConfig = { cardWidth: 300, catchRatio: 0.15, indexRatio: 0.2, maxPeekRatio: 0.25, catchPauseMs: 150 };
 
@@ -44,11 +50,11 @@ describe('squeeze settings', () => {
   });
 
   it('ends with whole corner numbers but no centre pip', () => {
-    expect(SQUEEZE_INDEX_RATIO).toBeGreaterThan(INDEX_CORNER.width);
-    expect(SQUEEZE_INDEX_RATIO).toBeLessThan(0.2);
-    // 最左邊一排花色的左緣（中心減半寬）仍然被擋住
-    const leftmost = Math.min(...pipLayout(10).map((pip) => pip.x)) - 158 / 750 / 2;
-    expect(SQUEEZE_MAX_PEEK_RATIO).toBeLessThan(leftmost);
+    const widest = Math.max(indexNumberBox(10).right, indexSuitBox().right) / 750;
+    expect(SQUEEZE_INDEX_RATIO).toBeGreaterThan(widest);
+    expect(SQUEEZE_MAX_PEEK_RATIO).toBeGreaterThan(widest);
+    expect(SQUEEZE_INDEX_RATIO).toBeLessThan(BODY_LEFT / 750);
+    expect(SQUEEZE_MAX_PEEK_RATIO).toBeLessThanOrEqual(BODY_LEFT / 750 + 1e-9);
   });
 });
 
@@ -72,43 +78,33 @@ function exposed(state: SqueezeState, box: { left: number; right: number; top: n
   return open / steps ** 2;
 }
 
-function numberBox(rank: Rank) {
-  const x = rank === 10 ? INDEX_X + 5 : INDEX_X;
-  const half = glyphWidth(rank) / 2;
-  return { left: x - half, right: x + half, top: INDEX_TOP, bottom: INDEX_TOP + GLYPH_HEIGHT };
-}
-
-function suitBox(suit: Suit) {
-  const half = indexSuitSize(suit) / 2;
-  return { left: INDEX_X - half, right: INDEX_X + half, top: INDEX_SUIT_Y - half, bottom: INDEX_SUIT_Y + half };
-}
-
 describe('second card at the catch', () => {
   const caught = dragSqueeze(createSqueezeState(), 400, 0);
 
   it.each([...RANKS])('shows about three quarters of the number, rank %i', (rank) => {
     expect(caught.stage).toBe('catch');
-    const shown = exposed(caught, numberBox(rank));
+    const shown = exposed(caught, indexNumberBox(rank));
     expect(shown).toBeGreaterThan(0.72);
     expect(shown).toBeLessThan(0.78);
   });
 
-  it.each([...SUITS])('keeps the suit under the number fully covered, suit %s', (suit) => {
-    expect(exposed(caught, suitBox(suit))).toBe(0);
+  it('keeps the suit under the number and everything in the middle covered', () => {
+    expect(exposed(caught, indexSuitBox())).toBe(0);
+    expect((topCardOffset(caught).y * 750) / DEFAULT_SQUEEZE_CONFIG.cardWidth).toBeLessThan(BODY_TOP);
   });
 
   it('never covers the number again after the catch, and ends with number and suit in full', () => {
     let state = tickSqueeze(caught, 1000);
-    let last = exposed(state, numberBox(14));
+    let last = exposed(state, indexNumberBox(14));
     for (let step = 0; step < 60; step += 1) {
       state = dragSqueeze(state, 2, 1016 + step * 16);
-      const shown = exposed(state, numberBox(14));
+      const shown = exposed(state, indexNumberBox(14));
       expect(shown).toBeGreaterThan(last - 0.03);
       last = shown;
     }
     expect(isFullyPeeked(state)).toBe(true);
-    expect(exposed(state, numberBox(10))).toBe(1);
-    expect(exposed(state, suitBox('s'))).toBe(1);
+    expect(exposed(state, indexNumberBox(10))).toBe(1);
+    expect(exposed(state, indexSuitBox())).toBe(1);
     expect(topCardOffset(state).y).toBeCloseTo(0, 6);
   });
 });
@@ -141,7 +137,7 @@ describe('squeeze peek', () => {
   it('opens the third card in one slow pull right after the second number is seen', () => {
     const cfg = DEFAULT_SQUEEZE_CONFIG;
     const { state } = slowPull(createSqueezeState(), cfg.cardWidth * 0.45, 0, cfg);
-    expect(peekWidth(state).third).toBeGreaterThan(cfg.cardWidth * INDEX_CORNER.width);
+    expect(peekWidth(state).third).toBeGreaterThan(cfg.cardWidth * (indexNumberBox(10).right / 750));
     expect(isFullyPeeked(state, cfg)).toBe(true);
   });
 

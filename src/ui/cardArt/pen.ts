@@ -7,7 +7,6 @@ export const NAVY = '#232a7c';
 export const CARD_RED = '#d3222f';
 export const CARD_BLACK = '#1c1a1b';
 export const GOLD = '#e3a81f';
-export const PALE_GOLD = '#f1d27c';
 
 export type Ctx = CanvasRenderingContext2D;
 

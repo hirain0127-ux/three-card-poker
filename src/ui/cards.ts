@@ -1,22 +1,15 @@
 import Phaser from 'phaser';
 import { cardBackPalette, cardBackTextureKey, CARD_BACK_WHITE, type CardBackColor } from '../game/cardBack';
-import { RANKS, SUITS, isRed, type Card, type Rank, type Suit } from '../rules/cards';
+import { RANKS, SUITS, type Card, type Rank, type Suit } from '../rules/cards';
 import { LAYOUT } from './tableLayout';
-import { drawAceOfSpades } from './cardArt/aceOfSpades';
 import { drawBackPattern } from './cardArt/back';
-import { COURT_WIDTH } from './cardArt/courtParts';
-import { drawCourt, type CourtRank } from './cardArt/courts';
-import { drawGlyph } from './cardArt/glyphs';
-import { CARD_BLACK, CARD_RED, PAPER, drawSuit, type Ctx } from './cardArt/pen';
-import { INDEX_SUIT_Y, INDEX_TOP, INDEX_X, indexSuitSize, pipLayout } from './cardArt/pips';
+import { FACE_HEIGHT, FACE_WIDTH, drawFace, loadCardFaces } from './cardArt/cardFaces';
+import { PAPER, type Ctx } from './cardArt/pen';
 
-export { CARD_BLACK, CARD_RED } from './cardArt/pen';
-export { INDEX_CORNER, pipLayout, type Pip } from './cardArt/pips';
-
-/** 標準撲克牌寬:高 = 2.5:3.5。牌面一律以 750×1050 座標繪製，再依用途輸出。 */
+/** 標準撲克牌寬:高 = 2.5:3.5。牌面一律以 750×1050 座標排版，再依用途輸出。 */
 export const CARD_ASPECT = 2.5 / 3.5;
-export const CARD_UNITS_WIDTH = 750;
-export const CARD_UNITS_HEIGHT = 1050;
+export const CARD_UNITS_WIDTH = FACE_WIDTH;
+export const CARD_UNITS_HEIGHT = FACE_HEIGHT;
 /** 咪牌與放大檢視用。 */
 export const CARD_TEX_WIDTH = 900;
 export const CARD_TEX_HEIGHT = 1260;
@@ -27,9 +20,6 @@ export const CARD_DISPLAY_HEIGHT = LAYOUT.cardHeight;
 export const CARD_DISPLAY_WIDTH = CARD_DISPLAY_HEIGHT * CARD_ASPECT;
 
 const CORNER_RADIUS = 34;
-/** 人物框左上角與縮放，框寬約為牌寬的 68%。 */
-const COURT_X = 120;
-const COURT_Y = 117;
 
 export function cardTextureKey(card: Card): string {
   return `card-${card.rank}${card.suit}`;
@@ -37,6 +27,11 @@ export function cardTextureKey(card: Card): string {
 
 export function cardLargeTextureKey(card: Card): string {
   return `${cardTextureKey(card)}-large`;
+}
+
+/** 遊戲開始前載入 52 張牌面。 */
+export function loadDeckFaces(): Promise<void> {
+  return loadCardFaces(SUITS.flatMap((suit) => RANKS.map((rank) => ({ rank, suit }))));
 }
 
 export function ensureCardTextures(scene: Phaser.Scene): void {
@@ -89,33 +84,7 @@ export function drawCardFace(rank: Rank, suit: Suit): HTMLCanvasElement {
   return drawCard((ctx) => {
     ctx.fillStyle = PAPER;
     ctx.fillRect(0, 0, CARD_UNITS_WIDTH, CARD_UNITS_HEIGHT);
-    const color = isRed(suit) ? CARD_RED : CARD_BLACK;
-    drawIndex(ctx, rank, suit, color);
-    ctx.save();
-    ctx.translate(CARD_UNITS_WIDTH, CARD_UNITS_HEIGHT);
-    ctx.rotate(Math.PI);
-    drawIndex(ctx, rank, suit, color);
-    ctx.restore();
-
-    if (rank <= 10) {
-      const size = rank <= 3 ? 172 : 158;
-      for (const pip of pipLayout(rank)) {
-        drawSuit(ctx, suit, pip.x * CARD_UNITS_WIDTH, pip.y * CARD_UNITS_HEIGHT, size, color, pip.invert ? 180 : 0);
-      }
-    } else if (rank === 14) {
-      if (suit === 's') {
-        drawAceOfSpades(ctx);
-      } else {
-        drawSuit(ctx, suit, CARD_UNITS_WIDTH / 2, CARD_UNITS_HEIGHT / 2, 195, color);
-      }
-    } else {
-      const scale = (CARD_UNITS_WIDTH - COURT_X * 2) / COURT_WIDTH;
-      ctx.save();
-      ctx.translate(COURT_X, COURT_Y);
-      ctx.scale(scale, scale);
-      drawCourt(ctx, rank as CourtRank, suit, color);
-      ctx.restore();
-    }
+    drawFace(ctx, { rank, suit });
   });
 }
 
@@ -125,12 +94,6 @@ export function drawCardBack(color: CardBackColor = 'red'): HTMLCanvasElement {
     ctx.fillRect(0, 0, CARD_UNITS_WIDTH, CARD_UNITS_HEIGHT);
     drawBackPattern(ctx, CARD_UNITS_WIDTH, CARD_UNITS_HEIGHT, cardBackPalette(color).fill);
   });
-}
-
-function drawIndex(ctx: Ctx, rank: Rank, suit: Suit, color: string): void {
-  const x = rank === 10 ? INDEX_X + 5 : INDEX_X;
-  drawGlyph(ctx, rank, x, INDEX_TOP, color);
-  drawSuit(ctx, suit, x, INDEX_SUIT_Y, indexSuitSize(suit), color);
 }
 
 function drawCard(paint: (ctx: Ctx) => void): HTMLCanvasElement {

@@ -76,7 +76,7 @@ export const SQUEEZE_CATCH_RATIO = 0.098;
 
 /** 角標數字的上緣與字高，以牌高比例表示；要跟牌面實際畫的位置一致，測試會核對。 */
 export const SQUEEZE_GLYPH_TOP = 42 / 1050;
-export const SQUEEZE_GLYPH_HEIGHT = 100 / 1050;
+export const SQUEEZE_GLYPH_HEIGHT = 97.2 / 1050;
 
 /**
  * 卡住時第一張往下讓出多少（牌高比例）。花色就在數字正下方，

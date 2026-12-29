@@ -49,10 +49,6 @@ const RANK_FROM_LABEL: Record<string, Rank> = {
   A: 14,
 };
 
-export function isRed(suit: Suit): boolean {
-  return suit === 'h' || suit === 'd';
-}
-
 export function createDeck(): Card[] {
   const deck: Card[] = [];
   for (const suit of SUITS) {

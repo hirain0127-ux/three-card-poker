@@ -49,7 +49,7 @@ npm run preview
 - 下注時 JP 感應器是暗的。按開始後若有押 JP，莊家先收走籌碼，感應器亮紅燈，彩池增加整筆押注，然後才發牌。下一局燈熄滅。
 - 有押 JP 時多發 2 張蓋著的 JP CARDS，放在感應器旁。玩家咪牌並決定跟注或棄牌後，莊家的 3 張牌浮到最上層放大，從右到左一張一張翻開，翻完放回桌面並結算主遊戲；最後 JP 牌用同樣方式逐張翻開再結算 JP（`src/ui/revealView.ts`）。棄牌時 JP 不賠，翻開後標示棄牌不賠。
 - 可切換咪牌或直接開牌。咪牌時兩隻手一次拿三張疊牌放大，往右慢慢拉：第一張先往下讓出上緣，第二張只露出數字的上面約 3/4、花色還看不到時會卡一下（約 0.15 秒），同一個手勢繼續拉就會露出第三張，第二張的數字也同時開到完整。放手時牌停在原處，也可以往回推。快速右滑或「全部打開」會把三張攤開放回牌桌。
-- 52 張牌面全部以向量程式繪製（`src/ui/cardArt/`）：角標、花色、數字牌排列依實體撲克牌比例描繪。12 張人頭牌各是不同人物，J♥、Q♠、K♣ 依實體牌描繪，其餘 9 張以同一畫風另外設計。黑桃 A 為自家「HB POKER CLUB」圖樣。
+- 52 張牌面使用 Wikimedia Commons 的「English pattern playing cards deck」SVG（作者 Dmitry Fomin，CC0 公共領域），原檔與授權說明在 `public/cards/`。載入時換成實體牌的紅、金、深藍，等比排進 2.5:3.5 的牌，不拉伸。黑桃 A 為自家「HB POKER CLUB」圖樣。
 - 牌背為程式繪製的菱格：白底、水滴與菱形花紋、白色小方塊，滿版無邊框。第一局用賭場紅，之後每局紅藍交替；JP CARDS 跟該局同一顏色。深藍只取牌盒印刷藍，不含任何商標。
 - 結算後可按「重複下注」，用上一局相同注碼再下一局；籌碼不足會提示。
 - 畫面上方的「賠率表」可隨時查看 Ante Bonus、Pair Plus、6-Card Bonus 與 JP 賠率。
@@ -57,6 +57,25 @@ npm run preview
 - 「重置籌碼」會把籌碼恢復為 10,000。
 
 起始籌碼與目前籌碼存在瀏覽器 `localStorage`。共用彩池使用固定 key `shared-poker-jp-v1`，方便之後與同一網站下的其他撲克遊戲共用。
+
+## 牌面給其他遊戲共用
+
+複製這些檔案就能用，都不依賴 Phaser：
+
+- `public/cards/`：52 個 SVG 與 `CREDITS.md`
+- `src/ui/cardArt/cardFaces.ts`：載入與排版
+- `src/ui/cardArt/pen.ts`：顏色與畫筆
+- `src/ui/cardArt/aceOfSpades.ts`：黑桃 A 圖樣
+
+唯一的外部型別是 `Card { rank: 2–14, suit: 's' | 'h' | 'd' | 'c' }`。用法：
+
+```ts
+await loadCardFaces(cards);            // 開局前載入一次；網頁不在根目錄時，第二個參數給 cards/ 的路徑
+ctx.scale(width / 750, height / 1050); // 畫布比例必須是 2.5:3.5
+drawFace(ctx, { rank: 13, suit: 'c' });
+```
+
+底色、圓角與牌邊由呼叫端畫，可參考 `src/ui/cards.ts` 的 `drawCard`。黑桃 A 用到 Rye 字型，要先載入。
 
 ## 設定
 

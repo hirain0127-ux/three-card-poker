@@ -90,8 +90,8 @@ function wreath(pen: Pen): void {
   ];
   leaves.forEach(([x, y, degrees, scale]) =>
     pen.at(x, y, degrees, scale, () => {
-      pen.shape(PAPER, 'M0 10C-14 2 -20 -6 -17 -14L-24 -18C-16 -24 -15 -30 -15 -36L-20 -42C-10 -46 -4 -56 0 -70C4 -56 10 -46 20 -42L15 -36C15 -30 16 -24 24 -18L17 -14C20 -6 14 2 0 10Z', 2.6, CARD_BLACK);
-      pen.line(CARD_BLACK, 2, 'M0 8V-56M0 -6L-11 -15M0 -6L11 -15M0 -22L-10 -31M0 -22L10 -31M0 -38L-7 -45M0 -38L7 -45');
+      pen.shape(PAPER, 'M0 10C-14 2 -20 -6 -17 -14L-24 -18C-16 -24 -15 -30 -15 -36L-20 -42C-10 -46 -4 -56 0 -70C4 -56 10 -46 20 -42L15 -36C15 -30 16 -24 24 -18L17 -14C20 -6 14 2 0 10Z', 3.8, CARD_BLACK);
+      pen.line(CARD_BLACK, 2.8, 'M0 8V-56M0 -6L-11 -15M0 -6L11 -15M0 -22L-10 -31M0 -22L10 -31M0 -38L-7 -45M0 -38L7 -45');
     }),
   );
   const flowers: ReadonlyArray<readonly [number, number, number]> = [
@@ -103,8 +103,8 @@ function wreath(pen: Pen): void {
 function flower(pen: Pen): void {
   for (let i = 0; i < 5; i += 1) {
     pen.at(0, 0, i * 72, 1, () => {
-      pen.shape(PAPER, 'M0 -4C-20 -14 -22 -36 -8 -40C-4 -42 -2 -38 0 -36C2 -38 4 -42 8 -40C22 -36 20 -14 0 -4Z', 2.8, CARD_BLACK);
-      pen.line(CARD_BLACK, 2, 'M0 -10V-27M-5 -12L-9 -25M5 -12L9 -25');
+      pen.shape(PAPER, 'M0 -4C-20 -14 -22 -36 -8 -40C-4 -42 -2 -38 0 -36C2 -38 4 -42 8 -40C22 -36 20 -14 0 -4Z', 4, CARD_BLACK);
+      pen.line(CARD_BLACK, 2.8, 'M0 -10V-27M-5 -12L-9 -25M5 -12L9 -25');
     });
   }
   pen.dot(CARD_BLACK, 0, 0, 9);
@@ -123,7 +123,7 @@ function ribbon(pen: Pen): void {
     ctx.scale(side, 1);
     pen.shape(PAPER, 'M150 712L92 648L176 616L214 640Z', 4, CARD_BLACK);
     ['M112 650L164 700', 'M126 644L176 690', 'M140 638L186 680', 'M154 632L196 670', 'M168 626L204 660'].forEach((d) =>
-      pen.line(CARD_BLACK, 2, d),
+      pen.line(CARD_BLACK, 3, d),
     );
     ctx.restore();
   });
