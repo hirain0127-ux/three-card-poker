@@ -3,7 +3,13 @@ import {
   CHIP_DENOMINATIONS,
   FONT_FAMILY,
   JACKPOT_WAGER,
+  JP_SENSOR_RADIUS,
+  SPOT_CHIP_SIZE,
+  SQUEEZE_CATCH_PAUSE_MS,
+  SQUEEZE_CATCH_RATIO,
   SQUEEZE_FLING_VELOCITY,
+  SQUEEZE_MAX_PEEK_RATIO,
+  WESTERN_FONT,
   formatAmount,
   type ChipDenomination,
 } from '../config/game';
@@ -23,6 +29,7 @@ import {
   tickSqueeze,
   type SqueezeState,
 } from '../game/squeeze';
+import { cardBackTextureKey } from '../game/cardBack';
 import { jackpotSensorLook } from '../game/jackpotSensor';
 import { readRevealMode, writeRevealMode, type RevealMode } from '../game/squeezeSettings';
 import { subscribeJackpot } from '../jackpot/sharedJackpot';
@@ -38,7 +45,7 @@ import {
 } from '../ui/cards';
 import { breakdownAmount, chipTextureKey, ensureChipTextures } from '../ui/chips';
 import { signedAmount } from '../ui/format';
-import { addFeltPrint } from '../ui/feltPrint';
+import { addArcPrint, addFeltPrint } from '../ui/feltPrint';
 import { drawLeftSqueezeHand, drawRightSqueezeHand } from '../ui/hands';
 import { ensureTableTextures } from '../ui/tableArt';
 import { addButton, addCasinoLabel, addLabel, ensureButtonTextures, type ButtonHandle } from '../ui/widgets';
@@ -64,14 +71,14 @@ export class GameScene extends Phaser.Scene {
   private playAmountText!: Phaser.GameObjects.Text;
   private jpAmountText!: Phaser.GameObjects.Text;
   private sixCardAmountText!: Phaser.GameObjects.Text;
-  private jpSensor!: Phaser.GameObjects.Arc;
+  private jpSensor!: Phaser.GameObjects.Image;
   private jpSensorGlow!: Phaser.GameObjects.Arc;
-  private jpSensorLamp!: Phaser.GameObjects.Arc;
   private jpCardFrames!: Phaser.GameObjects.Container;
   private jpAccepting = false;
   private displayedPool: number | null = null;
   private jpCardsFaceUp = false;
   private jpRevealRunning = false;
+  private cardBackKey = cardBackTextureKey('red');
   private settlePanel!: Phaser.GameObjects.Container;
   private chipButtons: Array<{
     chip: ChipDenomination;
@@ -158,34 +165,36 @@ export class GameScene extends Phaser.Scene {
   private drawTable(): void {
     this.add.image(360, 640, 'table-felt');
     this.drawTableTitle();
-    this.drawCardFrames(360, 292, 3, 1);
-    this.drawCardFrames(360, 468, 3, 1);
+    this.drawCardFrames(360, 286, 3, 1);
+    this.drawCardFrames(360, 492, 3, 1);
     this.drawFeltInscriptions();
   }
 
   private drawTableTitle(): void {
-    [-46, 0, 46].forEach((dx, index) => {
+    [-48, 0, 48].forEach((dx, index) => {
+      const angle = index === 1 ? 0 : index === 0 ? -20 : 20;
       this.add
-        .polygon(360 + dx, 142, [0, -14, 12, 0, 0, 14, -12, 0], 0x4a1d24, 0.2)
+        .rectangle(360 + dx, 154, 22, 32, 0x4a1d24, 0.12)
         .setStrokeStyle(2, 0xf0d060, 0.95)
-        .setAngle(index === 1 ? 0 : index === 0 ? -18 : 18);
+        .setAngle(angle);
+      this.add
+        .polygon(360 + dx, 154, [0, -6, 5, 0, 0, 6, -5, 0], 0xf0d060, 0.92)
+        .setAngle(angle);
     });
     this.add
-      .text(360, 168, 'THREE CARD POKER', {
-        fontFamily: 'Georgia, "Times New Roman", serif',
-        fontSize: '26px',
+      .text(360, 184, 'THREE CARD POKER', {
+        fontFamily: WESTERN_FONT,
+        fontSize: '28px',
         color: '#f0d060',
-        fontStyle: 'bold',
       })
       .setOrigin(0.5);
-    addCasinoLabel(this, 360, 192, 'HB POKER CLUB', 12, '#f0d48a');
   }
 
   private drawFeltInscriptions(): void {
     addFeltPrint(
       this,
       48,
-      640,
+      760,
       [
         'Six Card Bonus',
         `Royal Flush  ${SIX_CARD_BONUS_ODDS.royalFlush} to 1`,
@@ -196,13 +205,13 @@ export class GameScene extends Phaser.Scene {
         `Straight  ${SIX_CARD_BONUS_ODDS.straight} to 1`,
         `Three-of-a-Kind  ${SIX_CARD_BONUS_ODDS.threeOfAKind} to 1`,
       ],
-      0,
+      -6,
       'left',
     );
     addFeltPrint(
       this,
       672,
-      640,
+      804,
       [
         'Pair Plus Pays',
         `Straight Flush  ${PAIR_PLUS_ODDS.straightFlush} to 1`,
@@ -216,17 +225,17 @@ export class GameScene extends Phaser.Scene {
         `Three-of-a-Kind  ${ANTE_BONUS_ODDS.threeOfAKind} to 1`,
         `Straight  ${ANTE_BONUS_ODDS.straight} to 1`,
       ],
-      0,
+      6,
       'right',
     );
-    addCasinoLabel(this, 360, 368, 'DEALER PLAYS WITH QUEEN HIGH OR BETTER', 10, '#f4efe4');
+    addArcPrint(this, 'DEALER PLAYS WITH QUEEN HIGH OR BETTER', 360, 340, 46, 42, 138);
   }
 
   private buildHud(): void {
     addCasinoLabel(this, 360, 34, 'HB POKER CLUB', 18, '#f0d48a');
-    addCasinoLabel(this, 360, 62, 'Three Card Poker', 22, '#f6e7c1');
-    this.bankrollText = addLabel(this, 48, 98, '', 20, '#f7f1de', 0);
-    this.poolText = addLabel(this, 360, 98, '', 18, '#ffe08a');
+    addCasinoLabel(this, 360, 52, 'Three Card Poker', 22, '#f6e7c1');
+    this.bankrollText = addLabel(this, 48, 84, '', 20, '#f7f1de', 0);
+    this.poolText = addLabel(this, 360, 84, '', 18, '#ffe08a');
     addButton(this, 500, 40, 88, 38, '賠率', () => this.payoutOverlay.setVisible(true), 'hud');
     addButton(this, 590, 40, 88, 38, '規則', () => {
       this.scene.pause();
@@ -237,8 +246,8 @@ export class GameScene extends Phaser.Scene {
       this.jackpotOverlay.setVisible(false);
       this.refresh();
     }, 'hud');
-    this.messageText = addLabel(this, 250, 128, '', 16, '#f7f1de');
-    this.revealModeButton = addButton(this, 620, 128, 120, 36, '咪牌', () => {
+    this.messageText = addLabel(this, 220, 118, '', 16, '#f7f1de');
+    this.revealModeButton = addButton(this, 620, 112, 120, 36, '咪牌', () => {
       this.revealMode = this.revealMode === 'squeeze' ? 'direct' : 'squeeze';
       writeRevealMode(this.revealMode);
       this.revealModeButton.setLabel(this.revealMode === 'squeeze' ? '咪牌' : '直接開牌');
@@ -247,45 +256,45 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildCards(): void {
-    addCasinoLabel(this, 360, 214, '莊家 DEALER', 14, '#f4efe4');
-    this.dealerCardsLayer = this.add.container(360, 292);
-    this.dealerHandText = addLabel(this, 360, 384, '', 15, '#f7f1de');
-    this.communityLabel = addLabel(this, 128, 548, 'JP CARDS', 12, '#f4efe4');
+    addCasinoLabel(this, 360, 202, '莊家 DEALER', 14, '#f4efe4');
+    this.dealerCardsLayer = this.add.container(360, 286);
+    this.dealerHandText = addLabel(this, 360, 400, '', 15, '#f7f1de');
+    this.communityLabel = addLabel(this, 128, 568, 'JP CARDS', 12, '#f4efe4');
     this.communityLabel.setVisible(false);
     this.jpCardFrames = this.add.container(0, 0);
     this.jpCardFrames.setVisible(false);
-    this.communityLayer = this.add.container(128, 590);
-    addCasinoLabel(this, 360, 404, '玩家 PLAYER', 14, '#f4efe4');
-    this.playerCardsLayer = this.add.container(360, 468);
-    this.playerHandText = addLabel(this, 360, 544, '', 15, '#f7f1de');
+    this.communityLayer = this.add.container(128, 622);
+    addCasinoLabel(this, 360, 418, '玩家 PLAYER', 14, '#f4efe4');
+    this.playerCardsLayer = this.add.container(360, 492);
+    this.playerHandText = addLabel(this, 360, 568, '', 15, '#f7f1de');
   }
 
   private buildBets(): void {
-    this.jpSensorGlow = this.add.circle(360, 590, 38, 0xff3b30, 0);
-    this.jpSensor = this.add.circle(360, 590, 28, 0x7a1616, 1).setStrokeStyle(3, 0xc42828, 1);
+    this.jpSensorGlow = this.add.circle(360, 622, 58, 0xff3b30, 0);
+    this.jpSensor = this.add
+      .image(360, 622, 'jp-sensor-dark')
+      .setDisplaySize(JP_SENSOR_RADIUS * 2, JP_SENSOR_RADIUS * 2);
     this.jpSensor.setInteractive({ useHandCursor: true });
     this.jpSensor.on('pointerdown', () => {
       if (this.session.snapshot().phase === 'betting' && !this.jpAccepting) {
         this.act(() => this.session.toggleJackpot());
       }
     });
-    this.jpSensorLamp = this.add.circle(360, 586, 11, 0x9a2424, 1).setStrokeStyle(2, 0xf0b0a8, 0.55);
-    addCasinoLabel(this, 360, 552, 'JP', 14, '#f2d2d0');
-    this.jpAmountText = addLabel(this, 430, 590, '未押', 14, '#ffe08a', 0);
-    this.jpStack = this.add.container(360, 590);
+    this.jpAmountText = addLabel(this, 430, 622, '未押', 14, '#ffe08a', 0);
+    this.jpStack = this.add.container(360, 622);
 
-    this.makeBetSpot(230, 678, 'Pair Plus', () => this.act(() => this.session.placeBet('pairPlus')));
-    this.makeBetSpot(490, 678, '6 Card Bonus', () => this.act(() => this.session.placeBet('sixCard')));
-    this.makeBetSpot(360, 792, 'Ante', () => this.act(() => this.session.placeBet('ante')));
-    this.makeBetSpot(360, 912, 'Play', () => this.onPlaySpot());
-    this.pairStack = this.add.container(230, 678);
-    this.sixCardStack = this.add.container(490, 678);
-    this.anteStack = this.add.container(360, 792);
-    this.playStack = this.add.container(360, 912);
-    this.pairAmountText = addLabel(this, 230, 728, '0', 14, '#ffe08a');
-    this.sixCardAmountText = addLabel(this, 490, 728, '0', 14, '#ffe08a');
-    this.anteAmountText = addLabel(this, 424, 792, '0', 14, '#ffe08a', 0);
-    this.playAmountText = addLabel(this, 430, 912, '', 14, '#ffe08a', 0);
+    this.makeBetSpot(230, 712, 'Pair Plus', () => this.act(() => this.session.placeBet('pairPlus')));
+    this.makeBetSpot(490, 712, '6 Card Bonus', () => this.act(() => this.session.placeBet('sixCard')));
+    this.makeBetSpot(360, 816, 'Ante', () => this.act(() => this.session.placeBet('ante')));
+    this.makeBetSpot(360, 920, 'Play', () => this.onPlaySpot());
+    this.pairStack = this.add.container(230, 712);
+    this.sixCardStack = this.add.container(490, 712);
+    this.anteStack = this.add.container(360, 816);
+    this.playStack = this.add.container(360, 920);
+    this.pairAmountText = addLabel(this, 230, 762, '0', 14, '#ffe08a');
+    this.sixCardAmountText = addLabel(this, 490, 762, '0', 14, '#ffe08a');
+    this.anteAmountText = addLabel(this, 424, 816, '0', 14, '#ffe08a', 0);
+    this.playAmountText = addLabel(this, 430, 920, '', 14, '#ffe08a', 0);
   }
 
   private onPlaySpot(): void {
@@ -338,8 +347,8 @@ export class GameScene extends Phaser.Scene {
     for (let index = 0; index < 2; index += 1) {
       const x = 128 - total / 2 + width / 2 + index * (width + gap);
       const frame = this.add
-        .rectangle(x, 590, width + 6, height + 6)
-        .setStrokeStyle(2, 0xf0d060, 0.95)
+        .rectangle(x, 622, width + 6, height + 6)
+        .setStrokeStyle(2, 0xd21f2b, 0.95)
         .setFillStyle(0x4a1d24, 0);
       this.jpCardFrames.add(frame);
     }
@@ -354,7 +363,7 @@ export class GameScene extends Phaser.Scene {
       const x = cx - total / 2 + width / 2 + index * (width + gap);
       this.add
         .rectangle(x, cy, width + 8, height + 8)
-        .setStrokeStyle(2, 0xf0d060, 0.95)
+        .setStrokeStyle(2, 0xd21f2b, 0.95)
         .setFillStyle(0x4a1d24, 0);
     }
   }
@@ -498,7 +507,7 @@ export class GameScene extends Phaser.Scene {
 
   private buildInspectOverlay(): void {
     const dim = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.72).setInteractive();
-    this.inspectImage = this.add.image(360, 620, 'card-back').setDisplaySize(460, 644);
+    this.inspectImage = this.add.image(360, 620, this.cardBackKey).setDisplaySize(460, 644);
     const hint = addLabel(this, 360, 980, '點一下關閉', 20, '#f4e4b3');
     this.inspectOverlay = this.add.container(0, 0, [dim, this.inspectImage, hint]);
     this.inspectOverlay.setDepth(40);
@@ -562,14 +571,14 @@ export class GameScene extends Phaser.Scene {
 
   private playJackpotCollect(onDone: () => void): void {
     const chip = this.add
-      .image(360, 590, chipTextureKey(100))
-      .setDisplaySize(40, 40)
+      .image(360, 622, chipTextureKey(100))
+      .setDisplaySize(SPOT_CHIP_SIZE, SPOT_CHIP_SIZE)
       .setDepth(12);
     this.jpStack.removeAll(true);
     this.tweens.add({
       targets: chip,
       x: 360,
-      y: 292,
+      y: 286,
       alpha: 0,
       duration: 520,
       ease: 'Cubic.easeIn',
@@ -617,6 +626,7 @@ export class GameScene extends Phaser.Scene {
     ) {
       this.beginReveal(snap.playerCards);
     }
+    this.cardBackKey = cardBackTextureKey(snap.cardBack);
     const poolAmount = this.displayedPool ?? snap.jackpotPool.amount;
     this.poolText.setText(`共用彩池 JP  ${formatAmount(poolAmount)}`);
     this.bankrollText.setText(`籌碼 ${formatAmount(snap.bankroll)}`);
@@ -640,11 +650,9 @@ export class GameScene extends Phaser.Scene {
       accepting: sensorHolding,
     });
     const lit = sensor === 'lit';
-    this.jpSensorGlow.setFillStyle(0xff3b30, lit ? 0.62 : 0);
-    this.jpSensor.setFillStyle(lit ? 0xff2a22 : 0x7a1616, 1);
-    this.jpSensor.setStrokeStyle(3, lit ? 0xff8a80 : 0x9a2424, 1);
-    this.jpSensorLamp.setFillStyle(lit ? 0xffd0cc : 0x9a2424, 1);
-    this.jpSensorLamp.setStrokeStyle(2, lit ? 0xffffff : 0xf0b0a8, lit ? 0.95 : 0.45);
+    this.jpSensorGlow.setFillStyle(0xff3b30, lit ? 0.55 : 0);
+    this.jpSensor.setTexture(lit ? 'jp-sensor-lit' : 'jp-sensor-dark');
+    this.jpSensor.setDisplaySize(JP_SENSOR_RADIUS * 2, JP_SENSOR_RADIUS * 2);
 
     if (holdingDeal) {
       this.dealerCardsLayer.removeAll(true);
@@ -701,7 +709,6 @@ export class GameScene extends Phaser.Scene {
     this.renderBetStack(
       this.jpStack,
       snap.jackpotBet && snap.phase === 'betting' ? JACKPOT_WAGER : 0,
-      36,
     );
     this.renderBetStack(this.sixCardStack, snap.sixCard);
 
@@ -1005,7 +1012,7 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private renderBetStack(layer: Phaser.GameObjects.Container, amount: number, size = 58): void {
+  private renderBetStack(layer: Phaser.GameObjects.Container, amount: number, size = SPOT_CHIP_SIZE): void {
     layer.removeAll(true);
     if (amount <= 0) {
       return;
@@ -1087,7 +1094,7 @@ export class GameScene extends Phaser.Scene {
     const dim = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.78).setInteractive();
     this.squeezeCardImages = [2, 1, 0].map((index) =>
       this.add
-        .image(this.squeezeOriginX, this.squeezeOriginY, 'card-back')
+        .image(this.squeezeOriginX, this.squeezeOriginY, this.cardBackKey)
         .setDisplaySize(this.squeezeCardWidth, this.squeezeCardHeight)
         .setData('cardIndex', index)
         .setInteractive({ useHandCursor: true }),
@@ -1167,9 +1174,9 @@ export class GameScene extends Phaser.Scene {
   private squeezeConfig() {
     return {
       cardWidth: this.squeezeCardWidth,
-      catchRatio: 0.3,
-      maxPeekRatio: 0.33,
-      catchPauseMs: 150,
+      catchRatio: SQUEEZE_CATCH_RATIO,
+      maxPeekRatio: SQUEEZE_MAX_PEEK_RATIO,
+      catchPauseMs: SQUEEZE_CATCH_PAUSE_MS,
       flingVelocity: SQUEEZE_FLING_VELOCITY,
     };
   }
@@ -1219,7 +1226,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createCard(x: number, y: number, card: Card, faceUp: boolean): Phaser.GameObjects.Container {
-    const key = faceUp ? cardTextureKey(card) : 'card-back';
+    const key = faceUp ? cardTextureKey(card) : this.cardBackKey;
     const image = this.add.image(0, 0, key).setDisplaySize(CARD_DISPLAY_WIDTH, CARD_DISPLAY_HEIGHT);
     if (faceUp) {
       image.setInteractive({ useHandCursor: true });

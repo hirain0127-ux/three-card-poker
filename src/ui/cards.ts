@@ -1,6 +1,12 @@
 import Phaser from 'phaser';
 import { CASINO_FONT } from '../config/game';
 import {
+  CARD_BACK_WHITE,
+  cardBackPalette,
+  cardBackTextureKey,
+  type CardBackColor,
+} from '../game/cardBack';
+import {
   RANKS,
   RANK_LABEL,
   SUITS,
@@ -105,8 +111,14 @@ export function cardTextureKey(card: Card): string {
 }
 
 export function ensureCardTextures(scene: Phaser.Scene): void {
+  (['red', 'blue'] as CardBackColor[]).forEach((color) => {
+    const key = cardBackTextureKey(color);
+    if (!scene.textures.exists(key)) {
+      scene.textures.addCanvas(key, drawCardBack(color));
+    }
+  });
   if (!scene.textures.exists('card-back')) {
-    scene.textures.addCanvas('card-back', drawCardBack());
+    scene.textures.addCanvas('card-back', drawCardBack('red'));
   }
   for (const suit of SUITS) {
     for (const rank of RANKS) {
@@ -156,7 +168,8 @@ export function drawCardFace(rank: Rank, suit: Suit): HTMLCanvasElement {
   return canvas;
 }
 
-export function drawCardBack(): HTMLCanvasElement {
+/** 賭場牌背：白底、曲線菱格、格點白色小方塊。程式繪製，不使用照片。 */
+export function drawCardBack(color: CardBackColor = 'red'): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = CARD_TEX_WIDTH;
   canvas.height = CARD_TEX_HEIGHT;
@@ -165,47 +178,126 @@ export function drawCardBack(): HTMLCanvasElement {
     return canvas;
   }
 
+  const insetX = 8;
+  const insetY = 6;
+  const width = CARD_TEX_WIDTH - insetX * 2;
+  const height = CARD_TEX_HEIGHT - insetY * 2;
+  const radius = 28;
+
+  ctx.clearRect(0, 0, CARD_TEX_WIDTH, CARD_TEX_HEIGHT);
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.28)';
-  ctx.shadowBlur = 16;
-  ctx.shadowOffsetY = 8;
-  roundRect(ctx, 18, 12, CARD_TEX_WIDTH - 36, CARD_TEX_HEIGHT - 32, 28);
-  ctx.fillStyle = '#123d2c';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 6;
+  roundRect(ctx, insetX, insetY, width, height, radius);
+  ctx.fillStyle = CARD_BACK_WHITE;
   ctx.fill();
   ctx.restore();
 
-  roundRect(ctx, 18, 12, CARD_TEX_WIDTH - 36, CARD_TEX_HEIGHT - 32, 28);
-  ctx.strokeStyle = '#d4b36a';
-  ctx.lineWidth = 8;
-  ctx.stroke();
-
   ctx.save();
-  roundRect(ctx, 36, 30, CARD_TEX_WIDTH - 72, CARD_TEX_HEIGHT - 68, 18);
+  roundRect(ctx, insetX, insetY, width, height, radius);
   ctx.clip();
-  ctx.fillStyle = '#0f3326';
+  ctx.fillStyle = CARD_BACK_WHITE;
   ctx.fillRect(0, 0, CARD_TEX_WIDTH, CARD_TEX_HEIGHT);
-  ctx.strokeStyle = 'rgba(212, 179, 106, 0.38)';
-  ctx.lineWidth = 2;
-  for (let i = -20; i < 36; i += 1) {
-    ctx.beginPath();
-    ctx.moveTo(i * 28, 0);
-    ctx.lineTo(i * 28 + 280, CARD_TEX_HEIGHT);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(i * 28, CARD_TEX_HEIGHT);
-    ctx.lineTo(i * 28 + 280, 0);
-    ctx.stroke();
-  }
+  drawCasinoLattice(ctx, insetX, insetY, width, height, color);
   ctx.restore();
 
-  ctx.fillStyle = 'rgba(232, 206, 140, 0.95)';
-  ctx.font = `700 54px ${CASINO_FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('HB', CARD_TEX_WIDTH / 2, CARD_TEX_HEIGHT / 2 - 18);
-  ctx.font = `600 22px ${CASINO_FONT}`;
-  ctx.fillText('POKER CLUB', CARD_TEX_WIDTH / 2, CARD_TEX_HEIGHT / 2 + 28);
+  roundRect(ctx, insetX + 1, insetY + 1, width - 2, height - 2, radius - 1);
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
   return canvas;
+}
+
+function drawCasinoLattice(
+  ctx: CanvasRenderingContext2D,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+  color: CardBackColor,
+): void {
+  const palette = cardBackPalette(color);
+  const stepX = 36;
+  const stepY = 30;
+  ctx.fillStyle = CARD_BACK_WHITE;
+  ctx.fillRect(left, top, width, height);
+
+  ctx.strokeStyle = palette.fill;
+  ctx.lineWidth = 7.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let row = -2; row < height / stepY + 3; row += 1) {
+    for (let col = -2; col < width / stepX + 3; col += 1) {
+      const cx = left + col * stepX + (row % 2 === 0 ? 0 : stepX / 2);
+      const cy = top + row * stepY;
+      drawWeaveCurves(ctx, cx, cy, stepX, stepY);
+    }
+  }
+
+  ctx.strokeStyle = palette.weave;
+  ctx.lineWidth = 2.2;
+  for (let row = -2; row < height / stepY + 3; row += 1) {
+    for (let col = -2; col < width / stepX + 3; col += 1) {
+      const cx = left + col * stepX + (row % 2 === 0 ? 0 : stepX / 2);
+      const cy = top + row * stepY;
+      drawWeaveCurves(ctx, cx, cy, stepX, stepY);
+    }
+  }
+
+  ctx.fillStyle = CARD_BACK_WHITE;
+  for (let row = -2; row < height / stepY + 3; row += 1) {
+    for (let col = -2; col < width / stepX + 3; col += 1) {
+      const cx = left + col * stepX + (row % 2 === 0 ? 0 : stepX / 2);
+      const cy = top + row * stepY;
+      drawDiamond(ctx, cx, cy, 11.4, 13.6);
+    }
+  }
+
+  ctx.fillStyle = '#ffffff';
+  for (let row = -2; row < height / stepY + 3; row += 1) {
+    for (let col = -2; col < width / stepX + 3; col += 1) {
+      const cx = left + col * stepX + (row % 2 === 0 ? 0 : stepX / 2);
+      const cy = top + row * stepY;
+      const size = 6.2;
+      ctx.fillRect(cx - size / 2, cy - stepY / 2 - size / 2, size, size);
+    }
+  }
+}
+
+function drawDiamond(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  halfW: number,
+  halfH: number,
+): void {
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - halfH);
+  ctx.lineTo(cx + halfW, cy);
+  ctx.lineTo(cx, cy + halfH);
+  ctx.lineTo(cx - halfW, cy);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawWeaveCurves(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  stepX: number,
+  stepY: number,
+): void {
+  const hx = stepX / 2;
+  const hy = stepY / 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - hx, cy);
+  ctx.bezierCurveTo(cx - hx * 0.45, cy - hy * 0.85, cx + hx * 0.45, cy - hy * 0.85, cx + hx, cy);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx - hx, cy);
+  ctx.bezierCurveTo(cx - hx * 0.45, cy + hy * 0.85, cx + hx * 0.45, cy + hy * 0.85, cx + hx, cy);
+  ctx.stroke();
 }
 
 function drawIndex(

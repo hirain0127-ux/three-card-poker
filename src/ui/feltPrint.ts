@@ -14,13 +14,13 @@ export function addFeltPrint(
   return scene.add
     .text(x, y, lines.join('\n'), {
       fontFamily: CASINO_FONT,
-      fontSize: '10px',
+      fontSize: '9px',
       color: '#f7f4ee',
       align,
       lineSpacing: 1,
     })
     .setOrigin(originX, 0.5)
-    .setAlpha(0.42)
+    .setAlpha(0.34)
     .setAngle(angle);
 }
 

@@ -7,20 +7,31 @@ import './style.css';
 const seedParam = new URLSearchParams(window.location.search).get('seed');
 const seed = seedParam !== null && seedParam !== '' ? Number(seedParam) : undefined;
 
-const game = new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game',
-  backgroundColor: '#071910',
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-    width: GAME_WIDTH,
-    height: GAME_HEIGHT,
-  },
-  scene: [GameScene, RulesScene],
-});
+async function boot(): Promise<void> {
+  try {
+    const face = new FontFace('Rye', 'url(/fonts/Rye-Regular.ttf)');
+    await face.load();
+    document.fonts.add(face);
+  } catch {
+    // 字型載入失敗時改用後備襯線字。
+  }
 
-game.scene.start('game', { seed: Number.isFinite(seed) ? seed : undefined });
+  const game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: 'game',
+    backgroundColor: '#071910',
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+      width: GAME_WIDTH,
+      height: GAME_HEIGHT,
+    },
+    scene: [GameScene, RulesScene],
+  });
+
+  game.scene.start('game', { seed: Number.isFinite(seed) ? seed : undefined });
+  window.__TCP_GAME__ = game;
+}
 
 declare global {
   interface Window {
@@ -28,5 +39,5 @@ declare global {
   }
 }
 
-window.__TCP_GAME__ = game;
+void boot();
 

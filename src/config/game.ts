@@ -37,11 +37,11 @@ export const SQUEEZE_STORAGE_KEY = 'three-card-poker-squeeze-v1';
 /** 咪牌快速右滑結束的速度門檻，單位為遊戲座標像素／毫秒。 */
 export const SQUEEZE_FLING_VELOCITY = 1.15;
 
-/** 第二張露出此比例牌寬時觸發「卡一點」。 */
-export const SQUEEZE_CATCH_RATIO = 0.3;
+/** 第二張露出此比例牌寬時觸發「卡一點」。約一半。 */
+export const SQUEEZE_CATCH_RATIO = 0.5;
 
-/** 第二、三張左側最多露出的牌寬比例。 */
-export const SQUEEZE_MAX_PEEK_RATIO = 0.33;
+/** 第二、三張左側最多露出的牌寬比例。須大於卡點比例，才能繼續拉開第三張。 */
+export const SQUEEZE_MAX_PEEK_RATIO = 0.58;
 
 /** 卡點停頓時間。 */
 export const SQUEEZE_CATCH_PAUSE_MS = 150;
@@ -51,6 +51,15 @@ export const FONT_FAMILY =
 
 export const CASINO_FONT =
   '"Noto Serif", "Liberation Serif", "WenQuanYi Micro Hei", serif';
+
+/** 桌布標題用的西部展示字。 */
+export const WESTERN_FONT = '"Rye", "Noto Serif", "Times New Roman", serif';
+
+/** 所有注區（JP、Pair Plus、6 Card Bonus、Ante、Play）上的籌碼顯示尺寸。 */
+export const SPOT_CHIP_SIZE = 58;
+
+/** JP 紅色圓盤半徑。略大於籌碼，讓籌碼可蓋住部分圓盤。 */
+export const JP_SENSOR_RADIUS = 46;
 
 export function isValidSpotBet(amount: number): boolean {
   return amount === 0 || (amount >= MIN_BET && amount % BET_UNIT === 0);

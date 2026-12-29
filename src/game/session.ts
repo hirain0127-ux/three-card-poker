@@ -16,6 +16,7 @@ import {
 } from '../jackpot/sharedJackpot';
 import { createRng, randomSeed } from '../rules/rng';
 import { dealRound, shuffledDeck } from '../rules/shuffle';
+import { cardBackColorForRound, type CardBackColor } from './cardBack';
 import { evaluateHand3, formatHand3, type Hand3 } from '../rules/hand3';
 import { evaluateHand5, formatHand5, type Hand5 } from '../rules/hand5';
 import { resolveJackpot, type JackpotResolution } from '../rules/jackpot';
@@ -62,6 +63,8 @@ export interface SessionSnapshot {
   lastBets: LastBets | null;
   message: string;
   seed: number;
+  roundNumber: number;
+  cardBack: CardBackColor;
 }
 
 export interface ActionResult {
@@ -95,6 +98,7 @@ export class ThreeCardPokerSession {
   private rng: () => number;
   private persistBankroll?: (amount: number) => void;
   private stackedDeck: Card[] | null = null;
+  private roundNumber = 0;
 
   constructor(options: SessionOptions = {}) {
     this.bankroll = options.bankroll ?? STARTING_BANKROLL;
@@ -139,6 +143,8 @@ export class ThreeCardPokerSession {
       lastBets: this.lastBets,
       message: this.message,
       seed: this.seed,
+      roundNumber: this.roundNumber,
+      cardBack: cardBackColorForRound(Math.max(this.roundNumber, 1)),
     };
   }
 
@@ -236,6 +242,7 @@ export class ThreeCardPokerSession {
 
     const deck = this.stackedDeck ?? shuffledDeck(this.rng);
     this.stackedDeck = null;
+    this.roundNumber += 1;
     const dealt = dealRound(deck, this.jackpotBet);
     this.playerCards = dealt.player;
     this.dealerCards = dealt.dealer;
@@ -365,6 +372,7 @@ export class ThreeCardPokerSession {
     this.communityCards = [];
     this.settlement = null;
     this.jackpot = null;
+    this.roundNumber = 0;
     this.message = `籌碼已重置為 ${formatAmount(STARTING_BANKROLL)}。`;
     this.saveBankroll();
     return this.ok(this.message);
