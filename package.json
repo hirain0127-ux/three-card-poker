@@ -1,0 +1,21 @@
+{
+  "name": "three-card-poker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Three Card Poker vs dealer, portrait, TypeScript + Phaser",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "phaser": "3.90.0"
+  }
+}

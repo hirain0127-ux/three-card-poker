@@ -1,0 +1,44 @@
+/** 遊戲與共用彩池設定。之後若要改賭場規則，優先改這裡。 */
+
+export const GAME_ID = 'three-card-poker';
+
+export const STARTING_BANKROLL = 10_000;
+
+export const BANKROLL_STORAGE_KEY = 'three-card-poker-bankroll-v1';
+
+export const CHIP_DENOMINATIONS = [100, 500, 1000] as const;
+
+export type ChipDenomination = (typeof CHIP_DENOMINATIONS)[number];
+
+/** 每個有押的注區最低金額，且必須是此值的倍數。 */
+export const MIN_BET = 100;
+
+export const BET_UNIT = 100;
+
+/** JP 固定押注金額，不可加碼。 */
+export const JACKPOT_WAGER = 100;
+
+export const JACKPOT_STORAGE_KEY = 'shared-poker-jp-v1';
+
+/** 彩池起始值（被拿走 100% 後重置回此值）。 */
+export const JACKPOT_SEED = 1_000_000;
+
+/** 每一注 JP 撥進彩池的金額。 */
+export const JACKPOT_CONTRIBUTION = 20;
+
+export const GAME_WIDTH = 720;
+export const GAME_HEIGHT = 1280;
+
+export const FONT_FAMILY =
+  '"WenQuanYi Micro Hei", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+
+export const CASINO_FONT =
+  '"Noto Serif", "Liberation Serif", "WenQuanYi Micro Hei", serif';
+
+export function isValidSpotBet(amount: number): boolean {
+  return amount === 0 || (amount >= MIN_BET && amount % BET_UNIT === 0);
+}
+
+export function formatAmount(value: number): string {
+  return Math.round(value).toLocaleString('zh-TW');
+}
