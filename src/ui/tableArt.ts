@@ -97,7 +97,7 @@ function drawTable(canvas: HTMLCanvasElement): void {
 
 function drawWoodRail(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.save();
-  roundRect(ctx, 10, 10, w - 20, h - 20, 78);
+  roundRect(ctx, 2, 2, w - 4, h - 4, 46);
   ctx.clip();
   const wood = ctx.createLinearGradient(0, 0, w, h);
   wood.addColorStop(0, '#5a3420');
@@ -106,7 +106,7 @@ function drawWoodRail(ctx: CanvasRenderingContext2D, w: number, h: number): void
   wood.addColorStop(1, '#2a1810');
   ctx.fillStyle = wood;
   ctx.fillRect(0, 0, w, h);
-  for (let i = 0; i < 46; i += 1) {
+  for (let i = 0; i < h / 28 + 1; i += 1) {
     ctx.strokeStyle = i % 2 === 0 ? 'rgba(255,214,160,0.07)' : 'rgba(0,0,0,0.16)';
     ctx.lineWidth = 2 + (i % 3);
     ctx.beginPath();
@@ -119,7 +119,7 @@ function drawWoodRail(ctx: CanvasRenderingContext2D, w: number, h: number): void
 
 function drawFelt(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.save();
-  roundRect(ctx, 34, 34, w - 68, h - 68, 62);
+  roundRect(ctx, 14, 14, w - 28, h - 28, 36);
   ctx.clip();
   ctx.fillStyle = '#4a1d24';
   ctx.fillRect(0, 0, w, h);
@@ -133,19 +133,19 @@ function drawFelt(ctx: CanvasRenderingContext2D, w: number, h: number): void {
 
   ctx.save();
   ctx.globalAlpha = 0.22;
-  for (let i = 0; i < 28; i += 1) {
+  for (let i = 0; i < h / 44; i += 1) {
     ctx.strokeStyle = i % 2 === 0 ? 'rgba(20, 6, 8, 0.9)' : 'rgba(90, 36, 40, 0.55)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     const y = 50 + i * 44;
-    ctx.moveTo(30, y);
-    ctx.bezierCurveTo(180, y - 28, 420, y + 32, w - 30, y - 8);
+    ctx.moveTo(10, y);
+    ctx.bezierCurveTo(180, y - 28, 420, y + 32, w - 10, y - 8);
     ctx.stroke();
   }
   ctx.restore();
 
-  for (let y = 40; y < h; y += 3) {
-    for (let x = 40; x < w; x += 3) {
+  for (let y = 14; y < h; y += 3) {
+    for (let x = 14; x < w; x += 3) {
       const n = ((x * 13 + y * 29) % 17) / 17;
       ctx.fillStyle = n > 0.55 ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.04)';
       ctx.fillRect(x, y, 2, 2);
@@ -156,13 +156,13 @@ function drawFelt(ctx: CanvasRenderingContext2D, w: number, h: number): void {
 
 function drawGoldTrim(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.save();
-  roundRect(ctx, 28, 28, w - 56, h - 56, 66);
+  roundRect(ctx, 12, 12, w - 24, h - 24, 38);
   ctx.strokeStyle = '#d4b36a';
   ctx.lineWidth = 3;
   ctx.stroke();
-  roundRect(ctx, 18, 18, w - 36, h - 36, 72);
+  roundRect(ctx, 6, 6, w - 12, h - 12, 42);
   ctx.strokeStyle = 'rgba(90, 52, 28, 0.9)';
-  ctx.lineWidth = 8;
+  ctx.lineWidth = 6;
   ctx.stroke();
   ctx.restore();
 }

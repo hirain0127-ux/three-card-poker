@@ -7,6 +7,7 @@ import {
 } from '../config/payouts';
 import {
   FONT_FAMILY,
+  GAME_HEIGHT,
   JACKPOT_CONTRIBUTION,
   JACKPOT_SEED,
   JACKPOT_WAGER,
@@ -33,7 +34,7 @@ export class RulesScene extends Phaser.Scene {
     fitCamera(this);
     ensureButtonTextures(this);
     this.cameras.main.setBackgroundColor('#06261c');
-    this.add.rectangle(360, 640, 720, 1280, 0x0d3b28);
+    this.add.rectangle(360, GAME_HEIGHT / 2, 720, GAME_HEIGHT, 0x0d3b28);
     this.add.rectangle(360, 56, 720, 112, 0x2a1b10);
 
     this.add
@@ -51,8 +52,8 @@ export class RulesScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.add.rectangle(360, 1232, 720, 96, 0x0d3b28).setDepth(5);
-    addButton(this, 360, 1232, 220, 60, '返回遊戲', () => {
+    this.add.rectangle(360, GAME_HEIGHT - 48, 720, 96, 0x0d3b28).setDepth(5);
+    addButton(this, 360, GAME_HEIGHT - 48, 220, 60, '返回遊戲', () => {
       this.scene.stop();
       this.scene.resume('game');
     }, 'close').container.setDepth(6);
@@ -72,6 +73,8 @@ export class RulesScene extends Phaser.Scene {
       '',
       '流程：雙方各拿 3 張。有下 Ante 時，看牌後可跟注等額 Play 或棄牌。',
       '棄牌輸掉 Ante；Pair Plus 與 6-Card Bonus 仍結算；棄牌則 JP 不賠。',
+      '莊家開牌時牌會浮起放大，從右到左一張一張翻開再放回。',
+      'JP CARDS 也用同樣方式翻開。',
       '棄牌時仍會翻開莊家牌，用來計算 6-Card Bonus。',
       '',
       '牌型大小：同花順 > 三條 > 順子 > 同花 > 一對 > 高牌。',
@@ -110,15 +113,15 @@ export class RulesScene extends Phaser.Scene {
     ];
 
     this.content = this.add.container(0, 120);
-    const body = this.add.text(36, 0, lines.join('\n'), {
+    const body = this.add.text(28, 0, lines.join('\n'), {
       fontFamily: FONT_FAMILY,
-      fontSize: '18px',
+      fontSize: '22px',
       color: '#f7f1de',
-      lineSpacing: 4,
-      wordWrap: { width: 648 },
+      lineSpacing: 6,
+      wordWrap: { width: 664, useAdvancedWrap: true },
     });
     this.content.add(body);
-    this.minY = Math.min(120, 1160 - body.height);
+    this.minY = Math.min(120, GAME_HEIGHT - 120 - body.height);
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       this.dragStartY = pointer.y;

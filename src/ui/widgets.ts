@@ -53,7 +53,7 @@ export function addButton(
   const text = scene.add
     .text(0, -2, label, {
       fontFamily: CASINO_FONT,
-      fontSize: variant === 'hud' ? '16px' : '24px',
+      fontSize: variant === 'hud' ? '20px' : '28px',
       color: '#f4e4b3',
       align: 'center',
     })

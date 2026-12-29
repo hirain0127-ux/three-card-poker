@@ -1,24 +1,17 @@
 import Phaser from 'phaser';
-import { FONT_FAMILY, SPOT_INNER_DIAMETER } from '../config/game';
+import { FONT_FAMILY } from '../config/game';
+import { LAYOUT } from './tableLayout';
 
-const CIRCLE_RADIUS = SPOT_INNER_DIAMETER / 2;
-/** 菱形內切圓直徑等於 SPOT_INNER_DIAMETER 時的半對角。 */
-export const DIAMOND_HALF = Math.round((SPOT_INNER_DIAMETER / 2) * Math.SQRT2);
+export const DIAMOND_HALF = LAYOUT.diamondHalf;
 
-export const PAIR_SPOT = { x: 230, y: 754, radius: CIRCLE_RADIUS };
-export const SIX_CARD_SPOT = { x: 490, y: 754, radius: CIRCLE_RADIUS };
+export const PAIR_SPOT = { ...LAYOUT.pair, radius: LAYOUT.radius };
+export const SIX_CARD_SPOT = { ...LAYOUT.sixCard, radius: LAYOUT.radius };
 
 /** Ante 完整菱形。下角會壓到 Play 方框上緣。 */
-export const ANTE_SPOT = { x: 360, y: 868, halfW: DIAMOND_HALF, halfH: DIAMOND_HALF };
+export const ANTE_SPOT = { x: 360, y: LAYOUT.anteY, halfW: DIAMOND_HALF, halfH: DIAMOND_HALF };
 
 /** Play：大方框內再套完整菱形。 */
-export const PLAY_SPOT = {
-  x: 360,
-  y: 984,
-  box: DIAMOND_HALF * 2 + 16,
-  halfW: DIAMOND_HALF,
-  halfH: DIAMOND_HALF,
-};
+export const PLAY_SPOT = { x: 360, ...LAYOUT.play, halfW: DIAMOND_HALF, halfH: DIAMOND_HALF };
 
 export function diamondInscribedDiameter(halfW: number, halfH: number): number {
   return (2 * halfW * halfH) / Math.hypot(halfW, halfH);
@@ -48,7 +41,7 @@ export function drawCircleBetSpot(
   scene.add
     .text(x, y, title === '6 Card Bonus' ? '6 Card\nBonus' : title, {
       fontFamily: FONT_FAMILY,
-      fontSize: '15px',
+      fontSize: '18px',
       color: '#f7f4ee',
       align: 'center',
     })
@@ -62,7 +55,7 @@ export function drawAnteSpot(scene: Phaser.Scene, onClick: () => void): void {
   scene.add
     .text(x, y, 'Ante', {
       fontFamily: FONT_FAMILY,
-      fontSize: '20px',
+      fontSize: '25px',
       color: '#f0d060',
     })
     .setOrigin(0.5);
@@ -77,7 +70,7 @@ export function drawPlaySpot(scene: Phaser.Scene, onClick: () => void): void {
   scene.add
     .text(x, y, 'Play', {
       fontFamily: FONT_FAMILY,
-      fontSize: '20px',
+      fontSize: '25px',
       color: '#f0d060',
     })
     .setOrigin(0.5);

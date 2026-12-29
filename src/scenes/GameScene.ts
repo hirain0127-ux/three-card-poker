@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import {
   CHIP_DENOMINATIONS,
+  DESIGN_OFFSET_Y,
   FONT_FAMILY,
+  GAME_HEIGHT,
   JACKPOT_WAGER,
-  JP_SENSOR_RADIUS,
-  SPOT_CHIP_SIZE,
   WESTERN_FONT,
   formatAmount,
   type ChipDenomination,
@@ -38,6 +38,7 @@ import { signedAmount } from '../ui/format';
 import { addArcPrint, addFeltPrint } from '../ui/feltPrint';
 import { preloadHands } from '../ui/hands';
 import { fitCamera } from '../ui/hiDpi';
+import { RevealView } from '../ui/revealView';
 import { SqueezeView } from '../ui/squeezeView';
 import { ensureTableTextures } from '../ui/tableArt';
 import {
@@ -49,20 +50,16 @@ import {
   drawCircleBetSpot,
   drawPlaySpot,
 } from '../ui/betSpots';
+import { JP_SENSOR_RADIUS, LAYOUT, SELECTED_CHIP_SCALE, SPOT_CHIP_SIZE } from '../ui/tableLayout';
 import { addButton, addCasinoLabel, addLabel, ensureButtonTextures, type ButtonHandle } from '../ui/widgets';
 
-/** 牌桌由上到下的位置。牌要夠大，其他東西讓位給牌。 */
-const CARD_GAP = 12;
-const ROW_LEFT = 360 - CARD_DISPLAY_WIDTH * 1.5 - CARD_GAP;
-const ROW_RIGHT = 720 - ROW_LEFT;
-const DEALER_LABEL_Y = 195;
-const DEALER_Y = 306;
-const ARC_Y = 416;
-const PLAYER_LABEL_Y = 463;
-const PLAYER_Y = 574;
-/** JP 感應器放在兩個圓形注區中間偏上。 */
-const JP_Y = 727;
-const JP_CARDS = { x: 100, y: 738, labelY: 688, scale: 0.42 };
+const CARD_GAP = LAYOUT.cardGap;
+const ROW_LEFT = LAYOUT.rowLeft;
+const ROW_RIGHT = LAYOUT.rowRight;
+const DEALER_Y = LAYOUT.dealerY;
+const PLAYER_Y = LAYOUT.playerY;
+const JP_Y = LAYOUT.jpY;
+const JP_CARDS = LAYOUT.jpCards;
 
 interface GameSceneData {
   seed?: number;
@@ -90,8 +87,10 @@ export class GameScene extends Phaser.Scene {
   private jpCardFrames!: Phaser.GameObjects.Container;
   private jpAccepting = false;
   private displayedPool: number | null = null;
-  private jpCardsFaceUp = false;
-  private jpRevealRunning = false;
+  /** 莊家與 JP 的牌是否已經翻完放回桌面。 */
+  private dealerRevealed = false;
+  private jpRevealed = false;
+  private revealing: 'dealer' | 'jackpot' | null = null;
   private cardBackKey = cardBackTextureKey('red');
   private settlePanel!: Phaser.GameObjects.Container;
   private chipButtons: Array<{
@@ -121,6 +120,7 @@ export class GameScene extends Phaser.Scene {
   private cardsRevealed = true;
   private revealModeButton!: ButtonHandle;
   private squeeze?: SqueezeView;
+  private reveal?: RevealView;
 
   constructor() {
     super('game');
@@ -165,6 +165,7 @@ export class GameScene extends Phaser.Scene {
         this.refresh();
       },
     });
+    this.reveal = new RevealView(this);
     this.unsubscribeJackpot = subscribeJackpot(() => this.refresh());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unsubscribeJackpot?.();
@@ -174,7 +175,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private drawTable(): void {
-    this.add.image(360, 640, 'table-felt');
+    this.add.image(360, GAME_HEIGHT / 2, 'table-felt');
     this.drawTableTitle();
     this.drawCardFrames(360, DEALER_Y, 3, 1);
     this.drawCardFrames(360, PLAYER_Y, 3, 1);
@@ -182,18 +183,22 @@ export class GameScene extends Phaser.Scene {
   }
 
   private drawTableTitle(): void {
-    [-48, 0, 48].forEach((dx, index) => {
-      const angle = index === 1 ? 0 : index === 0 ? -20 : 20;
-      this.add
-        .rectangle(360 + dx, 140, 22, 32, 0x4a1d24, 0.12)
-        .setStrokeStyle(2, 0xf0d060, 0.95)
-        .setAngle(angle);
-      this.add
-        .polygon(360 + dx, 140, [0, -6, 5, 0, 0, 6, -5, 0], 0xf0d060, 0.92)
-        .setAngle(angle);
+    const y = LAYOUT.titleY;
+    [-200, 200].forEach((dx) => {
+      [-15, 0, 15].forEach((offset) => {
+        const angle = offset * 1.3;
+        const cardY = y + Math.abs(offset) / 5;
+        this.add
+          .rectangle(360 + dx + offset, cardY, 15, 22, 0x4a1d24, 1)
+          .setStrokeStyle(2, 0xf0d060, 0.95)
+          .setAngle(angle);
+        this.add
+          .polygon(360 + dx + offset, cardY, [0, -5, 4, 0, 0, 5, -4, 0], 0xf0d060, 0.92)
+          .setAngle(angle);
+      });
     });
     this.add
-      .text(360, 168, 'THREE CARD POKER', {
+      .text(360, y, 'THREE CARD POKER', {
         fontFamily: WESTERN_FONT,
         fontSize: '28px',
         color: '#f0d060',
@@ -204,8 +209,8 @@ export class GameScene extends Phaser.Scene {
   private drawFeltInscriptions(): void {
     addFeltPrint(
       this,
-      40,
-      978,
+      28,
+      LAYOUT.printY,
       [
         'Six Card Bonus',
         `Royal Flush  ${SIX_CARD_BONUS_ODDS.royalFlush} to 1`,
@@ -216,13 +221,13 @@ export class GameScene extends Phaser.Scene {
         `Straight  ${SIX_CARD_BONUS_ODDS.straight} to 1`,
         `Three-of-a-Kind  ${SIX_CARD_BONUS_ODDS.threeOfAKind} to 1`,
       ],
-      -6,
+      -3,
       'left',
     );
     addFeltPrint(
       this,
-      684,
-      986,
+      692,
+      LAYOUT.printY,
       [
         'Pair Plus Pays',
         `Straight Flush  ${PAIR_PLUS_ODDS.straightFlush} to 1`,
@@ -236,29 +241,27 @@ export class GameScene extends Phaser.Scene {
         `Three-of-a-Kind  ${ANTE_BONUS_ODDS.threeOfAKind} to 1`,
         `Straight  ${ANTE_BONUS_ODDS.straight} to 1`,
       ],
-      6,
+      3,
       'right',
     );
-    addArcPrint(this, 'DEALER PLAYS WITH QUEEN HIGH OR BETTER', 360, ARC_Y, 420, 16);
+    addArcPrint(this, 'DEALER PLAYS WITH QUEEN HIGH OR BETTER', 360, LAYOUT.arcY, ROW_RIGHT - ROW_LEFT - 30, 9);
   }
 
   private buildHud(): void {
-    addCasinoLabel(this, 360, 37, 'HB POKER CLUB', 18, '#f0d48a');
-    addCasinoLabel(this, 360, 59, 'Three Card Poker', 22, '#f6e7c1');
-    this.bankrollText = addLabel(this, 48, 84, '', 20, '#f7f1de', 0);
-    this.poolText = addLabel(this, 360, 84, '', 18, '#ffe08a');
-    addButton(this, 502, 44, 78, 38, '賠率', () => this.payoutOverlay.setVisible(true), 'hud');
-    addButton(this, 586, 44, 78, 38, '規則', () => {
+    this.bankrollText = addLabel(this, 30, 36, '', 27, '#f7f1de', 0);
+    this.poolText = addLabel(this, 690, 76, '', 22, '#ffe08a', 1);
+    this.messageText = addLabel(this, 30, 76, '', 18, '#f7f1de', 0);
+    addButton(this, 484, 36, 82, 44, '賠率', () => this.payoutOverlay.setVisible(true), 'hud');
+    addButton(this, 570, 36, 82, 44, '規則', () => {
       this.scene.pause();
       this.scene.launch('rules');
     }, 'hud');
-    addButton(this, 670, 44, 78, 38, '重置', () => {
+    addButton(this, 656, 36, 82, 44, '重置', () => {
       this.session.resetChips();
       this.jackpotOverlay.setVisible(false);
       this.refresh();
     }, 'hud');
-    this.messageText = addLabel(this, 48, 114, '', 16, '#f7f1de', 0);
-    this.revealModeButton = addButton(this, 620, 112, 120, 36, '咪牌', () => {
+    this.revealModeButton = addButton(this, 378, 36, 122, 44, '咪牌', () => {
       this.revealMode = this.revealMode === 'squeeze' ? 'direct' : 'squeeze';
       writeRevealMode(this.revealMode);
       this.revealModeButton.setLabel(this.revealMode === 'squeeze' ? '咪牌' : '直接開牌');
@@ -267,17 +270,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildCards(): void {
-    addCasinoLabel(this, ROW_LEFT, DEALER_LABEL_Y, '莊家 DEALER', 14, '#f4efe4').setOrigin(0, 0.5);
+    addCasinoLabel(this, ROW_LEFT, LAYOUT.dealerLabelY, '莊家 DEALER', 18, '#f4efe4').setOrigin(0, 0.5);
     this.dealerCardsLayer = this.add.container(360, DEALER_Y);
-    this.dealerHandText = addLabel(this, ROW_RIGHT, DEALER_LABEL_Y, '', 15, '#f7f1de', 1);
-    this.communityLabel = addLabel(this, JP_CARDS.x, JP_CARDS.labelY, 'JP CARDS', 12, '#f4efe4');
+    this.dealerHandText = addLabel(this, ROW_RIGHT, LAYOUT.dealerLabelY, '', 19, '#f7f1de', 1);
+    this.communityLabel = addLabel(this, JP_CARDS.x, JP_CARDS.labelY, 'JP CARDS', 16, '#f4efe4');
     this.communityLabel.setVisible(false);
     this.jpCardFrames = this.add.container(0, 0);
     this.jpCardFrames.setVisible(false);
     this.communityLayer = this.add.container(JP_CARDS.x, JP_CARDS.y);
-    addCasinoLabel(this, ROW_LEFT, PLAYER_LABEL_Y, '玩家 PLAYER', 14, '#f4efe4').setOrigin(0, 0.5);
+    addCasinoLabel(this, ROW_LEFT, LAYOUT.playerLabelY, '玩家 PLAYER', 18, '#f4efe4').setOrigin(0, 0.5);
     this.playerCardsLayer = this.add.container(360, PLAYER_Y);
-    this.playerHandText = addLabel(this, ROW_RIGHT, PLAYER_LABEL_Y, '', 15, '#f7f1de', 1);
+    this.playerHandText = addLabel(this, ROW_RIGHT, LAYOUT.playerLabelY, '', 19, '#f7f1de', 1);
   }
 
   private buildBets(): void {
@@ -291,7 +294,7 @@ export class GameScene extends Phaser.Scene {
         this.act(() => this.session.toggleJackpot());
       }
     });
-    this.jpAmountText = addLabel(this, 360 + JP_SENSOR_RADIUS + 8, JP_Y - 30, '未押', 14, '#ffe08a', 0);
+    this.jpAmountText = addLabel(this, 360 + JP_SENSOR_RADIUS + 2, LAYOUT.amountY, '未押', 16, '#ffe08a', 0);
     this.jpStack = this.add.container(360, JP_Y);
 
     drawCircleBetSpot(this, PAIR_SPOT.x, PAIR_SPOT.y, PAIR_SPOT.radius, 'Pair Plus', () =>
@@ -306,10 +309,10 @@ export class GameScene extends Phaser.Scene {
     this.sixCardStack = this.add.container(SIX_CARD_SPOT.x, SIX_CARD_SPOT.y);
     this.anteStack = this.add.container(ANTE_SPOT.x, ANTE_SPOT.y);
     this.playStack = this.add.container(PLAY_SPOT.x, PLAY_SPOT.y);
-    this.pairAmountText = addLabel(this, PAIR_SPOT.x, PAIR_SPOT.y - PAIR_SPOT.radius - 16, '0', 14, '#ffe08a');
-    this.sixCardAmountText = addLabel(this, SIX_CARD_SPOT.x, SIX_CARD_SPOT.y - SIX_CARD_SPOT.radius - 16, '0', 14, '#ffe08a');
-    this.anteAmountText = addLabel(this, ANTE_SPOT.x + ANTE_SPOT.halfW + 22, ANTE_SPOT.y, '0', 14, '#ffe08a', 0);
-    this.playAmountText = addLabel(this, PLAY_SPOT.x + PLAY_SPOT.box / 2 + 22, PLAY_SPOT.y, '', 14, '#ffe08a', 0);
+    this.pairAmountText = addLabel(this, PAIR_SPOT.x, LAYOUT.amountY, '0', 18, '#ffe08a');
+    this.sixCardAmountText = addLabel(this, SIX_CARD_SPOT.x, LAYOUT.amountY, '0', 18, '#ffe08a');
+    this.anteAmountText = addLabel(this, ANTE_SPOT.x + ANTE_SPOT.halfW + 8, ANTE_SPOT.y, '0', 18, '#ffe08a', 0);
+    this.playAmountText = addLabel(this, PLAY_SPOT.x + PLAY_SPOT.box / 2 + 8, PLAY_SPOT.y, '', 18, '#ffe08a', 0);
   }
 
   private onPlaySpot(): void {
@@ -358,12 +361,10 @@ export class GameScene extends Phaser.Scene {
 
   private buildChips(): void {
     this.chipLayer = this.add.container(0, 0);
-    const hint = addLabel(this, 360, 1088, '選擇籌碼後再點注區', 16, '#f0d48a');
-    this.chipLayer.add(hint);
     CHIP_DENOMINATIONS.forEach((chip, index) => {
       const x = 180 + index * 180;
-      const glow = this.add.circle(x, 1146, 54, 0xffe08a, 0);
-      const image = this.add.image(x, 1146, chipTextureKey(chip)).setDisplaySize(96, 96);
+      const glow = this.add.circle(x, LAYOUT.chipY, (LAYOUT.chipSize * SELECTED_CHIP_SCALE) / 2, 0xffe08a, 0);
+      const image = this.add.image(x, LAYOUT.chipY, chipTextureKey(chip)).setDisplaySize(LAYOUT.chipSize, LAYOUT.chipSize);
       image.setInteractive({ useHandCursor: true });
       image.on('pointerdown', () => {
         this.session.selectChip(chip);
@@ -375,22 +376,22 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildActions(): void {
-    this.clearButton = addButton(this, 130, 1234, 180, 64, '清除', () => {
+    this.clearButton = addButton(this, 127, LAYOUT.buttonY, 214, 64, '清除', () => {
       this.act(() => this.session.clearBets());
     });
-    this.startButton = addButton(this, 360, 1234, 180, 64, '開始', () => {
+    this.startButton = addButton(this, 360, LAYOUT.buttonY, 214, 64, '開始', () => {
       this.onStart();
     });
-    this.rebetButton = addButton(this, 590, 1234, 180, 64, '重複下注', () => {
+    this.rebetButton = addButton(this, 593, LAYOUT.buttonY, 214, 64, '重複下注', () => {
       this.act(() => this.session.rebet());
     });
-    this.foldButton = addButton(this, 200, 1234, 210, 64, '棄牌', () => {
+    this.foldButton = addButton(this, 190, LAYOUT.buttonY, 310, 64, '棄牌', () => {
       this.act(() => this.session.fold());
     });
-    this.playButton = addButton(this, 520, 1234, 210, 64, '跟注 Play', () => {
+    this.playButton = addButton(this, 530, LAYOUT.buttonY, 310, 64, '跟注 Play', () => {
       this.act(() => this.session.playHand());
     });
-    this.nextButton = addButton(this, 200, 1234, 210, 64, '下一局', () => {
+    this.nextButton = addButton(this, 190, LAYOUT.buttonY, 310, 64, '下一局', () => {
       this.jackpotOverlay.setVisible(false);
       this.act(() => this.session.nextRound());
     });
@@ -403,7 +404,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildPayoutOverlay(): void {
-    const dim = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.62).setInteractive();
+    const dim = this.add.rectangle(360, 640, 720, 1700, 0x000000, 0.62).setInteractive();
     const panel = this.add.rectangle(360, 640, 640, 1080, 0x10261c, 0.98).setStrokeStyle(3, 0xd4b15a);
     const title = this.add
       .text(360, 140, '賠率表', {
@@ -461,14 +462,14 @@ export class GameScene extends Phaser.Scene {
       this.payoutOverlay.setVisible(false);
     }, 'close');
 
-    this.payoutOverlay = this.add.container(0, 0, [dim, panel, title, body, close.container]);
+    this.payoutOverlay = this.add.container(0, DESIGN_OFFSET_Y, [dim, panel, title, body, close.container]);
     this.payoutOverlay.setDepth(20);
     this.payoutOverlay.setVisible(false);
     dim.on('pointerdown', () => this.payoutOverlay.setVisible(false));
   }
 
   private buildJackpotOverlay(): void {
-    const dim = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.7).setInteractive();
+    const dim = this.add.rectangle(360, 640, 720, 1700, 0x000000, 0.7).setInteractive();
     const panel = this.add.rectangle(360, 560, 620, 420, 0x1a120c, 0.96).setStrokeStyle(3, 0xd4b15a);
     const title = this.add
       .text(360, 420, 'JP 中獎', {
@@ -488,16 +489,16 @@ export class GameScene extends Phaser.Scene {
     const close = addButton(this, 360, 700, 220, 60, '關閉', () => {
       this.jackpotOverlay.setVisible(false);
     }, 'close');
-    this.jackpotOverlay = this.add.container(0, 0, [dim, panel, title, this.jackpotWinText, close.container]);
+    this.jackpotOverlay = this.add.container(0, DESIGN_OFFSET_Y, [dim, panel, title, this.jackpotWinText, close.container]);
     this.jackpotOverlay.setDepth(30);
     this.jackpotOverlay.setVisible(false);
   }
 
   private buildInspectOverlay(): void {
-    const dim = this.add.rectangle(360, 640, 720, 1280, 0x000000, 0.72).setInteractive();
+    const dim = this.add.rectangle(360, 640, 720, 1700, 0x000000, 0.72).setInteractive();
     this.inspectImage = this.add.image(360, 620, this.cardBackKey).setDisplaySize(460, 644);
     const hint = addLabel(this, 360, 980, '點一下關閉', 20, '#f4e4b3');
-    this.inspectOverlay = this.add.container(0, 0, [dim, this.inspectImage, hint]);
+    this.inspectOverlay = this.add.container(0, DESIGN_OFFSET_Y, [dim, this.inspectImage, hint]);
     this.inspectOverlay.setDepth(40);
     this.inspectOverlay.setVisible(false);
     dim.on('pointerdown', () => this.inspectOverlay.setVisible(false));
@@ -593,13 +594,17 @@ export class GameScene extends Phaser.Scene {
     if (snap.phase === 'betting') {
       this.cardsRevealed = true;
       this.squeeze?.hide();
+      this.reveal?.hide();
       this.inspectOverlay?.setVisible(false);
       this.inspectImage?.setTexture(this.cardBackKey);
       releaseLargeCardTextures(this);
       this.jpAccepting = false;
       this.displayedPool = null;
-      this.jpCardsFaceUp = false;
-      this.jpRevealRunning = false;
+      this.dealerRevealed = false;
+      this.jpRevealed = false;
+      this.revealing = null;
+      this.dealerCardsLayer.setVisible(true);
+      this.communityLayer.setVisible(true);
     }
     const holdingDeal = this.jpAccepting || this.displayedPool !== null;
     const sensorHolding = this.jpAccepting;
@@ -613,7 +618,9 @@ export class GameScene extends Phaser.Scene {
     this.cardBackKey = cardBackTextureKey(snap.cardBack);
     const poolAmount = this.displayedPool ?? snap.jackpotPool.amount;
     this.poolText.setText(`共用彩池 JP  ${formatAmount(poolAmount)}`);
-    this.bankrollText.setText(`籌碼 ${formatAmount(snap.bankroll)}`);
+    // 莊家還沒開完牌，先不讓籌碼數字透露輸贏
+    const unseen = snap.phase === 'settled' && !this.dealerRevealed ? (snap.settlement?.mainReturned ?? 0) : 0;
+    this.bankrollText.setText(`籌碼 ${formatAmount(snap.bankroll - unseen)}`);
     this.messageText.setText(
       this.jpAccepting
         ? '莊家收走 JP 籌碼'
@@ -644,7 +651,7 @@ export class GameScene extends Phaser.Scene {
       this.communityLayer.removeAll(true);
       this.communityLabel.setVisible(false);
     } else {
-      this.renderCards(this.dealerCardsLayer, snap.dealerCards, snap.phase === 'settled');
+      this.renderCards(this.dealerCardsLayer, snap.dealerCards, this.dealerRevealed);
       if (snap.playerCards.length === 3 && !this.cardsRevealed) {
         this.renderStackedPlayerCards(snap.playerCards);
       } else {
@@ -661,7 +668,7 @@ export class GameScene extends Phaser.Scene {
       this.renderCards(
         this.communityLayer,
         snap.communityCards,
-        this.jpCardsFaceUp,
+        this.jpRevealed,
         2,
         JP_CARDS.scale,
       );
@@ -672,7 +679,7 @@ export class GameScene extends Phaser.Scene {
     this.playerHandText.setText(
       this.cardsRevealed && snap.playerHand ? `玩家：${formatHand3(snap.playerHand)}` : '',
     );
-    if (snap.phase === 'settled' && snap.dealerHand) {
+    if (this.dealerRevealed && snap.dealerHand) {
       const qualify = snap.settlement?.dealerQualified ? '合格' : '不合格';
       this.dealerHandText.setText(`莊家：${formatHand3(snap.dealerHand)}（${qualify}）`);
     } else {
@@ -681,8 +688,8 @@ export class GameScene extends Phaser.Scene {
 
     this.chipButtons.forEach(({ chip, image, glow }) => {
       const selected = chip === snap.selectedChip;
-      image.setDisplaySize(selected ? 108 : 96, selected ? 108 : 96);
-      image.y = selected ? 1134 : 1146;
+      const size = LAYOUT.chipSize * (selected ? SELECTED_CHIP_SCALE : 1);
+      image.setDisplaySize(size, size);
       glow.setPosition(image.x, image.y);
       glow.setFillStyle(0xffe08a, selected ? 0.28 : 0);
       glow.setStrokeStyle(selected ? 4 : 0, 0xfff3c4, selected ? 0.95 : 0);
@@ -698,8 +705,8 @@ export class GameScene extends Phaser.Scene {
 
     const betting = snap.phase === 'betting';
     const decision = snap.phase === 'decision';
-    const settled = snap.phase === 'settled';
-    const canAct = this.cardsRevealed && !holdingDeal && !snap.jackpotPending && !this.jpRevealRunning;
+    const settled = snap.phase === 'settled' && this.dealerRevealed;
+    const canAct = this.cardsRevealed && !holdingDeal && !snap.jackpotPending && !this.revealing;
     this.clearButton.setVisible(betting);
     this.startButton.setVisible(betting);
     this.rebetButton.setVisible(betting || settled);
@@ -709,90 +716,78 @@ export class GameScene extends Phaser.Scene {
     this.nextButton.setVisible(settled && canAct);
     this.rebetButton.setVisible((betting || settled) && canAct);
     if (settled) {
-      this.rebetButton.setPosition(520, 1234);
-      this.nextButton.setPosition(200, 1234);
+      this.rebetButton.setPosition(530, LAYOUT.buttonY);
+      this.nextButton.setPosition(190, LAYOUT.buttonY);
     } else {
-      this.rebetButton.setPosition(590, 1234);
+      this.rebetButton.setPosition(593, LAYOUT.buttonY);
     }
 
     this.renderSettlePanel(settled && this.cardsRevealed && !holdingDeal);
     this.chipLayer.setVisible(betting);
 
-    if (!holdingDeal && this.lastPhase === 'betting' && (decision || settled)) {
+    if (!holdingDeal && this.lastPhase === 'betting' && !betting) {
       this.animateDeal();
     }
-    if ((this.lastPhase === 'decision' || this.lastPhase === 'betting') && settled && !holdingDeal) {
-      this.animateFlip();
-      this.animatePayout();
-    }
+    // 直接開牌且沒有 Ante 時，發完牌就要開莊家，先等發牌動畫結束
+    const justDealt = this.lastPhase === 'betting';
     if (!holdingDeal) {
       this.lastPhase = snap.phase;
     }
-    if (settled && snap.jackpotPending && this.cardsRevealed && !holdingDeal && !this.jpRevealRunning) {
-      this.startJackpotReveal();
+    if (snap.phase === 'settled' && this.cardsRevealed && !holdingDeal && !this.revealing) {
+      if (!this.dealerRevealed) {
+        this.startDealerReveal(justDealt ? 900 : 250);
+      } else if (snap.jackpotPending) {
+        this.startJackpotReveal();
+      }
     }
   }
 
-  private startJackpotReveal(): void {
-    this.jpRevealRunning = true;
-    this.time.delayedCall(700, () => {
-      this.flipJackpotCards(() => {
-        this.session.revealJackpot();
-        this.jpCardsFaceUp = true;
-        this.jpRevealRunning = false;
-        const snap = this.session.snapshot();
-        if (snap.jackpot?.resolution?.win && snap.jackpot.hand) {
-          this.jackpotWinText.setText(
-            `${formatHand5(snap.jackpot.hand)}\n贏得 ${formatAmount(snap.jackpot.returned)}`,
-          );
-          this.jackpotOverlay.setVisible(true);
-        }
-        this.refresh();
-      });
+  private startDealerReveal(delay: number): void {
+    this.floatCards('dealer', delay, () => {
+      this.dealerRevealed = true;
+      this.refresh();
+      this.animatePayout();
     });
   }
 
-  private flipJackpotCards(onDone: () => void): void {
-    const cards = this.communityLayer.list.slice() as Phaser.GameObjects.Container[];
-    if (cards.length === 0) {
-      onDone();
-      return;
-    }
-    cards.forEach((card, index) => {
-      this.tweens.add({
-        targets: card,
-        scaleX: 0.08,
-        duration: 180,
-        delay: index * 280,
-        ease: 'Sine.easeIn',
-        onComplete: () => {
-          card.scaleX = 1;
-          if (index === cards.length - 1) {
-            this.jpCardsFaceUp = true;
-            this.renderCards(
-              this.communityLayer,
-              this.session.snapshot().communityCards,
-              true,
-              2,
-              JP_CARDS.scale,
-            );
-            this.communityLayer.list.forEach((child, childIndex) => {
-              const view = child as Phaser.GameObjects.Container;
-              view.scaleX = 0.08;
-              this.tweens.add({
-                targets: view,
-                scaleX: 1,
-                duration: 180,
-                delay: childIndex * 280,
-                ease: 'Sine.easeOut',
-                onComplete: () => {
-                  if (childIndex === this.communityLayer.list.length - 1) {
-                    onDone();
-                  }
-                },
-              });
-            });
-          }
+  private startJackpotReveal(): void {
+    this.floatCards('jackpot', 900, () => {
+      this.session.revealJackpot();
+      this.jpRevealed = true;
+      const snap = this.session.snapshot();
+      if (snap.jackpot?.resolution?.win && snap.jackpot.hand) {
+        this.jackpotWinText.setText(
+          `${formatHand5(snap.jackpot.hand)}\n贏得 ${formatAmount(snap.jackpot.returned)}`,
+        );
+        this.jackpotOverlay.setVisible(true);
+      }
+      this.refresh();
+    });
+  }
+
+  /** 桌上的牌浮到最上層逐張翻開，翻完放回原位。 */
+  private floatCards(who: 'dealer' | 'jackpot', delay: number, onDone: () => void): void {
+    const round = this.session.snapshot().roundNumber;
+    this.revealing = who;
+    this.time.delayedCall(delay, () => {
+      const snap = this.session.snapshot();
+      if (this.revealing !== who || snap.phase !== 'settled' || snap.roundNumber !== round) {
+        return;
+      }
+      const layer = who === 'dealer' ? this.dealerCardsLayer : this.communityLayer;
+      const views = layer.list as Phaser.GameObjects.Container[];
+      const table = views.map((view) => ({ x: layer.x + view.x, y: layer.y + view.y }));
+      layer.setVisible(false);
+      void this.reveal?.open({
+        title: who === 'dealer' ? '莊家開牌' : 'JP 開牌',
+        cards: who === 'dealer' ? snap.dealerCards : snap.communityCards,
+        back: snap.cardBack,
+        table,
+        tableWidth: CARD_DISPLAY_WIDTH * (who === 'dealer' ? 1 : JP_CARDS.scale),
+        onDone: () => {
+          layer.setVisible(true);
+          this.revealing = null;
+          onDone();
         },
       });
     });
@@ -810,14 +805,15 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
+    const { top, height } = LAYOUT.settle;
     const panel = this.add.graphics();
-    panel.fillStyle(0x071910, 0.95).fillRoundedRect(28, 820, 664, 372, 16);
-    panel.lineStyle(2, 0xd4b15a, 1).strokeRoundedRect(28, 820, 664, 372, 16);
-    panel.lineStyle(1, 0xd4b15a, 0.5).lineBetween(56, 1112, 664, 1112);
+    panel.fillStyle(0x071910, 0.95).fillRoundedRect(16, top, 688, height, 16);
+    panel.lineStyle(2, 0xd4b15a, 1).strokeRoundedRect(16, top, 688, height, 16);
+    panel.lineStyle(1, 0xd4b15a, 0.5).lineBetween(36, top + 292, 684, top + 292);
     const title = this.add
-      .text(360, 846, '本局結算', {
+      .text(360, top + 26, '本局結算', {
         fontFamily: FONT_FAMILY,
-        fontSize: '22px',
+        fontSize: '25px',
         color: '#f4d27a',
       })
       .setOrigin(0.5);
@@ -831,28 +827,28 @@ export class GameScene extends Phaser.Scene {
       { label: '6-Card Bonus', bet: settlement.sixCard },
     ];
     rows.forEach((row, index) => {
-      this.addSettleRow(882 + index * 26, row.label, row.bet, row.skipped);
+      this.addSettleRow(top + 60 + index * 28, row.label, row.bet, row.skipped);
     });
 
-    let extraY = 1030;
+    let extraY = top + 210;
     if (settlement.sixCardHand) {
       const caption = this.add
-        .text(56, extraY, `6 Card 最佳五張  ${formatHand5(settlement.sixCardHand)}`, {
+        .text(36, extraY, `6 Card 最佳五張  ${formatHand5(settlement.sixCardHand)}`, {
           fontFamily: FONT_FAMILY,
-          fontSize: '16px',
+          fontSize: '18px',
           color: '#f7f1de',
         })
         .setOrigin(0, 0.5);
       this.settlePanel.add(caption);
-      this.addMiniCards(settlement.sixCardHand.cards, 400, extraY, 32);
-      extraY += 52;
+      this.addMiniCards(settlement.sixCardHand.cards, 424, extraY, 34);
+      extraY += 51;
     }
 
     if (snap.jackpotPending) {
       this.addSettleAmountRow(extraY, 'JP  開牌中', 0, true);
     } else if (snap.jackpot?.wagered) {
       const jpCards = [...snap.playerCards, ...snap.communityCards];
-      this.addMiniCards(jpCards, 400, extraY, 32);
+      this.addMiniCards(jpCards, 424, extraY, 34);
       const jpNet = snap.jackpot.net;
       const jpLabel = snap.jackpot.foldedOut
         ? `棄牌不賠  ${snap.jackpot.hand ? formatHand5(snap.jackpot.hand) : ''}`
@@ -866,9 +862,9 @@ export class GameScene extends Phaser.Scene {
 
     const total = settlement.mainNet + (snap.jackpotPending ? 0 : (snap.jackpot?.net ?? 0));
     const totalText = this.add
-      .text(360, 1152, `本局合計  ${signedAmount(total)}`, {
+      .text(360, top + 321, `本局合計  ${signedAmount(total)}`, {
         fontFamily: FONT_FAMILY,
-        fontSize: '28px',
+        fontSize: '34px',
         color: total > 0 ? '#8fdf9a' : total < 0 ? '#ff8a80' : '#f4e4b3',
       })
       .setOrigin(0.5);
@@ -877,9 +873,9 @@ export class GameScene extends Phaser.Scene {
 
   private addSettleRow(y: number, label: string, bet: BetSettlement | null, skipped = '未下注'): void {
     const name = this.add
-      .text(56, y, label, {
+      .text(36, y, label, {
         fontFamily: FONT_FAMILY,
-        fontSize: '18px',
+        fontSize: '21px',
         color: '#f7f1de',
       })
       .setOrigin(0, 0.5);
@@ -892,16 +888,16 @@ export class GameScene extends Phaser.Scene {
       color = bet.net > 0 ? '#8fdf9a' : bet.net < 0 ? '#ff8a80' : '#f4e4b3';
     }
     const resultText = this.add
-      .text(430, y, result, {
+      .text(440, y, result, {
         fontFamily: FONT_FAMILY,
-        fontSize: '18px',
+        fontSize: '21px',
         color,
       })
       .setOrigin(0.5);
     const amountText = this.add
-      .text(664, y, amount, {
+      .text(684, y, amount, {
         fontFamily: FONT_FAMILY,
-        fontSize: '18px',
+        fontSize: '21px',
         color,
       })
       .setOrigin(1, 0.5);
@@ -911,16 +907,16 @@ export class GameScene extends Phaser.Scene {
   private addSettleAmountRow(y: number, label: string, net: number, muted = false): void {
     const color = muted ? '#d7c48a' : net > 0 ? '#8fdf9a' : net < 0 ? '#ff8a80' : '#f4e4b3';
     const name = this.add
-      .text(56, y, label, {
+      .text(36, y, label, {
         fontFamily: FONT_FAMILY,
-        fontSize: '18px',
+        fontSize: '21px',
         color: '#f7f1de',
       })
       .setOrigin(0, 0.5);
     const amount = this.add
-      .text(664, y, muted ? '' : signedAmount(net), {
+      .text(684, y, muted ? '' : signedAmount(net), {
         fontFamily: FONT_FAMILY,
-        fontSize: '18px',
+        fontSize: '21px',
         color,
       })
       .setOrigin(1, 0.5);
@@ -955,20 +951,6 @@ export class GameScene extends Phaser.Scene {
           delay: (layerIndex * 3 + index) * 40,
           ease: 'Cubic.easeOut',
         });
-      });
-    });
-  }
-
-  private animateFlip(): void {
-    this.dealerCardsLayer.list.forEach((child, index) => {
-      const target = child as Phaser.GameObjects.Container;
-      target.scaleX = 0.08;
-      this.tweens.add({
-        targets: target,
-        scaleX: 1,
-        duration: 260,
-        delay: index * 50,
-        ease: 'Sine.easeOut',
       });
     });
   }

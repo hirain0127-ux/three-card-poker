@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import {
+  DESIGN_OFFSET_Y,
   GAME_HEIGHT,
   GAME_WIDTH,
   SQUEEZE_CATCH_PAUSE_MS,
@@ -27,7 +28,7 @@ import { addButton, addLabel } from './widgets';
 const CARD_WIDTH = 472;
 const CARD_HEIGHT = CARD_WIDTH / CARD_ASPECT;
 const CARD_TILT = Phaser.Math.DegToRad(8);
-const VIDEO_TOP = 130;
+const VIDEO_TOP = 130 + DESIGN_OFFSET_Y;
 const CARD_CENTER = { x: 353, y: 455 + VIDEO_TOP };
 
 const SHADOW_KEY = 'squeeze-card-shadow';
@@ -97,8 +98,8 @@ export class SqueezeView {
     };
     const behind = (['left-back', 'left-finger-a', 'left-finger-b', 'right-back'] as const).map(sprite);
     const front = (['left-front', 'left-thumb', 'right-thumb'] as const).map(sprite);
-    this.hint = addLabel(scene, GAME_WIDTH / 2, 112, '', 26, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
-    this.openAll = addButton(scene, 530, 1214, 220, 64, '全部打開', () => this.finish(), 'close').container;
+    this.hint = addLabel(scene, GAME_WIDTH / 2, 112 + DESIGN_OFFSET_Y, '', 26, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
+    this.openAll = addButton(scene, 530, Math.min(1214 + DESIGN_OFFSET_Y, GAME_HEIGHT - 46), 220, 64, '全部打開', () => this.finish(), 'close').container;
     this.root = scene.add
       .container(0, 0, [this.dim, ...behind, this.cardLayer, ...front, this.hint, this.openAll])
       .setDepth(50)

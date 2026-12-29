@@ -1,0 +1,76 @@
+import { GAME_HEIGHT } from '../config/game';
+
+const CARD_ASPECT = 2.5 / 3.5;
+/** 三張牌剛好排滿桌面寬度時的高度。 */
+const MAX_CARD_HEIGHT = 306;
+/** 牌以外的東西用最小尺寸時需要的高度。 */
+const COMPACT_REST = 786;
+/** 籌碼選取後會放大。 */
+export const SELECTED_CHIP_SCALE = 1.125;
+
+/** 牌桌由上到下的位置。先把高度給牌，牌排滿寬度後再放大注區與籌碼。 */
+export function tableLayout(height: number) {
+  const cardHeight = Math.min(MAX_CARD_HEIGHT, Math.floor((height - COMPACT_REST) / 2));
+  const cardWidth = cardHeight * CARD_ASPECT;
+  const cardGap = 10;
+  const spare = height - COMPACT_REST - cardHeight * 2;
+  const grow = Math.min(1, Math.max(0, spare / 150));
+  const radius = Math.round(48 + 9 * grow);
+  /** 菱形內切圓直徑等於注區內徑時的半對角。 */
+  const diamondHalf = Math.round(radius * Math.SQRT2);
+  const chipSize = Math.round(96 + 18 * grow);
+  const grown = (radius - 48) * 2 + (diamondHalf - 68) * 4 + (chipSize - 96) * SELECTED_CHIP_SCALE;
+  const gap = Math.max(0, Math.floor((spare - grown) / 3));
+
+  const titleY = 104 + Math.floor(gap / 2);
+  const dealerLabelY = titleY + 28 + Math.floor(gap / 2);
+  const dealerTop = dealerLabelY + 14;
+  const dealerBottom = dealerTop + cardHeight;
+  const playerTop = dealerBottom + 72;
+  const playerBottom = playerTop + cardHeight;
+  const betsTop = playerBottom + gap;
+  const jpY = betsTop + 4 + radius;
+  const anteY = jpY + radius + 4 + diamondHalf;
+  const playBox = diamondHalf * 2 + 16;
+  const playY = anteY + diamondHalf - 24 + playBox / 2;
+  const circleY = betsTop + 28 + radius;
+  const rowWidth = cardWidth * 3 + cardGap * 2;
+
+  return {
+    cardHeight,
+    cardWidth,
+    cardGap,
+    rowLeft: 360 - rowWidth / 2,
+    rowRight: 360 + rowWidth / 2,
+    titleY,
+    dealerLabelY,
+    dealerY: dealerTop + cardHeight / 2,
+    arcY: dealerBottom + 14,
+    playerLabelY: dealerBottom + 57,
+    playerY: playerTop + cardHeight / 2,
+    playerBottom,
+    amountY: betsTop + 14,
+    radius,
+    diamondHalf,
+    jpY,
+    pair: { x: 236, y: circleY },
+    sixCard: { x: 484, y: circleY },
+    jpCards: { x: 98, y: betsTop + 80, labelY: betsTop + 14, scale: 76 / cardWidth },
+    anteY,
+    play: { y: playY, box: playBox },
+    printY: (circleY + radius + height - 190) / 2,
+    chipSize,
+    chipY: height - 82 - (chipSize * SELECTED_CHIP_SCALE) / 2,
+    buttonY: height - 46,
+    settle: { top: height - 434, height: 350 },
+  };
+}
+
+export const LAYOUT = tableLayout(GAME_HEIGHT);
+
+/** 各注區共用的內徑。圓圈、JP 圓盤、菱形內切圓都用這個尺寸。 */
+export const SPOT_INNER_DIAMETER = LAYOUT.radius * 2;
+/** 注區籌碼直徑，約為內徑的 89%。 */
+export const SPOT_CHIP_SIZE = Math.round(SPOT_INNER_DIAMETER * 0.89);
+/** JP 紅色圓盤半徑，內徑與其他注區相同。 */
+export const JP_SENSOR_RADIUS = LAYOUT.radius;

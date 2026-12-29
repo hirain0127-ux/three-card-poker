@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { cardBackPalette, cardBackTextureKey, CARD_BACK_WHITE, type CardBackColor } from '../game/cardBack';
 import { RANKS, SUITS, isRed, type Card, type Rank, type Suit } from '../rules/cards';
+import { LAYOUT } from './tableLayout';
 import { drawAceOfSpades } from './cardArt/aceOfSpades';
 import { drawBackPattern } from './cardArt/back';
 import { COURT_WIDTH } from './cardArt/courtParts';
@@ -20,9 +21,9 @@ export const CARD_UNITS_HEIGHT = 1050;
 export const CARD_TEX_WIDTH = 900;
 export const CARD_TEX_HEIGHT = 1260;
 /** 牌桌上的小牌用，接近實際顯示大小才不會有鋸齒。 */
-export const CARD_SMALL_WIDTH = 280;
-export const CARD_SMALL_HEIGHT = 392;
-export const CARD_DISPLAY_HEIGHT = 190;
+export const CARD_SMALL_WIDTH = 360;
+export const CARD_SMALL_HEIGHT = 504;
+export const CARD_DISPLAY_HEIGHT = LAYOUT.cardHeight;
 export const CARD_DISPLAY_WIDTH = CARD_DISPLAY_HEIGHT * CARD_ASPECT;
 
 const CORNER_RADIUS = 34;
@@ -63,6 +64,14 @@ export function ensureLargeCardTexture(scene: Phaser.Scene, card: Card): string 
   const key = cardLargeTextureKey(card);
   if (!scene.textures.exists(key)) {
     scene.textures.addCanvas(key, drawCardFace(card.rank, card.suit));
+  }
+  return key;
+}
+
+export function ensureLargeBackTexture(scene: Phaser.Scene, color: CardBackColor): string {
+  const key = `${cardBackTextureKey(color)}-large`;
+  if (!scene.textures.exists(key)) {
+    scene.textures.addCanvas(key, drawCardBack(color));
   }
   return key;
 }

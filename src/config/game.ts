@@ -30,7 +30,29 @@ export const JACKPOT_POOL_RATE = 1;
 export const JACKPOT_CONTRIBUTION = Math.round(JACKPOT_WAGER * JACKPOT_POOL_RATE);
 
 export const GAME_WIDTH = 720;
-export const GAME_HEIGHT = 1280;
+/** 原始設計高度。咪牌與彈出視窗以此為準，再置中到實際高度。 */
+export const DESIGN_HEIGHT = 1280;
+
+/** 直式手機把畫面高度撐滿，不留上下黑邊；橫式或桌機維持原始比例。 */
+export function gameHeightFor(width: number, height: number): number {
+  if (!(width > 0) || height / width < 1.2) {
+    return DESIGN_HEIGHT;
+  }
+  return Math.min(1600, Math.max(1200, Math.round((GAME_WIDTH * height) / width)));
+}
+
+export const GAME_HEIGHT = measureGameHeight();
+
+/** 以原始高度排好的畫面要往下移多少才會置中。 */
+export const DESIGN_OFFSET_Y = (GAME_HEIGHT - DESIGN_HEIGHT) / 2;
+
+function measureGameHeight(): number {
+  if (typeof window === 'undefined') {
+    return DESIGN_HEIGHT;
+  }
+  const parent = document.getElementById('game');
+  return gameHeightFor(parent?.clientWidth || window.innerWidth, parent?.clientHeight || window.innerHeight);
+}
 
 export const SQUEEZE_STORAGE_KEY = 'three-card-poker-squeeze-v1';
 
@@ -49,8 +71,12 @@ export const SQUEEZE_INDEX_RATIO = 0.158;
 /** 第二張的數字開到幾成就「卡一點」，接著可以咪第三張。 */
 export const SQUEEZE_CATCH_PORTION = 0.75;
 
-/** 觸發卡點時，第二張露出的牌寬比例。 */
-export const SQUEEZE_CATCH_RATIO = SQUEEZE_INDEX_RATIO * SQUEEZE_CATCH_PORTION;
+/** 角標數字本身（不含左邊白邊）的左緣與寬度，以牌寬比例表示。 */
+export const SQUEEZE_GLYPH_LEFT = 0.032;
+export const SQUEEZE_GLYPH_WIDTH = 0.088;
+
+/** 觸發卡點時，第二張露出的牌寬比例：數字還有約 1/4 被第一張蓋住。 */
+export const SQUEEZE_CATCH_RATIO = SQUEEZE_GLYPH_LEFT + SQUEEZE_GLYPH_WIDTH * SQUEEZE_CATCH_PORTION;
 
 /** 第三張左側最多露出的牌寬比例，中間的大花色仍被上一張擋住。 */
 export const SQUEEZE_MAX_PEEK_RATIO = 0.16;
@@ -66,15 +92,6 @@ export const CASINO_FONT =
 
 /** 桌布標題用的西部展示字。 */
 export const WESTERN_FONT = '"Rye", "Noto Serif", "Times New Roman", serif';
-
-/** 各注區共用的內徑。圓圈、JP 圓盤、菱形內切圓都用這個尺寸。 */
-export const SPOT_INNER_DIAMETER = 90;
-
-/** 注區籌碼直徑，約為內徑的 89%。 */
-export const SPOT_CHIP_SIZE = 80;
-
-/** JP 紅色圓盤半徑，內徑與其他注區相同。 */
-export const JP_SENSOR_RADIUS = SPOT_INNER_DIAMETER / 2;
 
 export function isValidSpotBet(amount: number): boolean {
   return amount === 0 || (amount >= MIN_BET && amount % BET_UNIT === 0);

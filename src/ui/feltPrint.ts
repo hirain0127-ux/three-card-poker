@@ -15,13 +15,13 @@ export function addFeltPrint(
   return scene.add
     .text(x, y, lines.join('\n'), {
       fontFamily: CASINO_FONT,
-      fontSize: '9px',
+      fontSize: '14px',
       color: '#f7f4ee',
       align,
-      lineSpacing: 1,
+      lineSpacing: 2,
     })
     .setOrigin(originX, 0.5)
-    .setAlpha(0.34)
+    .setAlpha(0.5)
     .setAngle(angle);
 }
 
@@ -42,7 +42,7 @@ export function addArcPrint(
     const label = scene.add
       .text(glyph.x, glyph.y, glyph.char, {
         fontFamily: CASINO_FONT,
-        fontSize: '15px',
+        fontSize: '19px',
         color: '#f7f4ee',
       })
       .setOrigin(0.5)

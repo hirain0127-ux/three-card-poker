@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { JP_SENSOR_RADIUS, SPOT_CHIP_SIZE, SPOT_INNER_DIAMETER } from '../src/config/game';
+import { JP_SENSOR_RADIUS, SPOT_CHIP_SIZE, SPOT_INNER_DIAMETER } from '../src/ui/tableLayout';
 import {
   ANTE_SPOT,
   PAIR_SPOT,

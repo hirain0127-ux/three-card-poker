@@ -12,6 +12,7 @@ import {
   type SqueezeConfig,
   type SqueezeState,
 } from '../src/game/squeeze';
+import { glyphWidth } from '../src/ui/cardArt/glyphs';
 import { INDEX_CORNER, pipLayout } from '../src/ui/cardArt/pips';
 
 const config: SqueezeConfig = { cardWidth: 300, catchRatio: 0.15, indexRatio: 0.2, maxPeekRatio: 0.25, catchPauseMs: 150 };
@@ -30,8 +31,12 @@ function slowPull(state: SqueezeState, distance: number, from = 0, cfg = config)
 }
 
 describe('squeeze settings', () => {
-  it('catches when the second number is three quarters open', () => {
-    expect(SQUEEZE_CATCH_RATIO / SQUEEZE_INDEX_RATIO).toBeCloseTo(0.75, 6);
+  it('catches while about a quarter of the second number is still covered', () => {
+    // 角標中心在 750 寬的 57 處；A、K、Q 的字寬相同
+    const left = 57 - glyphWidth(14) / 2;
+    const shown = (SQUEEZE_CATCH_RATIO * 750 - left) / glyphWidth(14);
+    expect(shown).toBeGreaterThan(0.7);
+    expect(shown).toBeLessThan(0.8);
   });
 
   it('ends with whole corner numbers but no centre pip', () => {
