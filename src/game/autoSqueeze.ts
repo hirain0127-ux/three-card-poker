@@ -1,7 +1,7 @@
 import type { RevealMode } from './squeezeSettings';
 
-/** 等發牌動畫落定的時間。 */
-export const AUTO_SQUEEZE_DELAY_MS = 640;
+/** 等發牌動畫落定，並看得到桌上三張牌背的時間。 */
+export const AUTO_SQUEEZE_DELAY_MS = 900;
 
 interface AutoSqueezeHooks {
   delay: (ms: number, run: () => void) => void;

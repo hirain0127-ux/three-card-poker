@@ -5,6 +5,7 @@ vi.mock('phaser', () => ({ default: { Math: { DegToRad: (degrees: number) => (de
 vi.mock('../src/ui/cards', () => ({
   CARD_ASPECT: 2.5 / 3.5,
   CARD_DISPLAY_WIDTH: 218,
+  ensureLargeBackTexture: (_scene: unknown, back: string) => `back-${back}`,
   ensureLargeCardTexture: (_scene: unknown, card: Card) => `large-${card.rank}${card.suit}`,
 }));
 vi.mock('../src/ui/hiDpi', () => ({ RENDER_SCALE: 1 }));
@@ -24,6 +25,7 @@ class FakeObject {
   alpha = 1;
   visible = true;
   masked = false;
+  scale = [1, 1];
   handlers = new Map<string, Handler>();
 
   constructor(
@@ -66,6 +68,10 @@ class FakeObject {
   setOrigin() { return this; }
   setDepth() { return this; }
   setRotation() { return this; }
+  setScale(x: number, y = x) {
+    this.scale = [x, y];
+    return this;
+  }
   setBackgroundColor() { return this; }
   setPadding() { return this; }
   setText() { return this; }
@@ -95,18 +101,54 @@ class FakeScene {
 
 const SHADOW = 'squeeze-card-shadow';
 
-function openWith(second: Rank) {
+function openWith(second: Rank, lifted = true) {
   const scene = new FakeScene();
   const view = new SqueezeView(scene as never, { table: { x: 0, y: 0 }, tableGap: 10, onDone: () => undefined });
   view.open([
     { rank: 13, suit: 'h' },
     { rank: second, suit: 'c' },
     { rank: 4, suit: 's' },
-  ]);
-  const layer = scene.made.find(({ children }) => children.some(({ texture }) => texture.startsWith('large-')))!;
+  ], 'red');
+  const layer = scene.made.find(({ children }) => children.some(({ texture }) => texture === SHADOW))!;
+  const lift = scene.tweened.shift() as unknown as { targets: { progress: number }; onUpdate: () => void; onComplete: () => void };
+  if (lifted) lift.onComplete();
   const dim = scene.made.find(({ handlers }) => handlers.has('pointerdown'))!;
-  return { scene, view, layer, dim };
+  return { scene, view, layer, dim, lift };
 }
+
+describe('picking the cards up', () => {
+  const faces = (layer: FakeObject) => layer.children.map(({ texture }) => texture).filter((texture) => texture !== SHADOW);
+
+  it('starts from three backs on the table and turns to the first card', () => {
+    const { layer, lift } = openWith(9, false);
+    expect(faces(layer)).toEqual(['back-red', 'back-red', 'back-red']);
+    expect(new Set(layer.children.map(({ x }) => x)).size).toBe(3);
+    lift.targets.progress = 0.49;
+    lift.onUpdate();
+    expect(faces(layer)).toEqual(['back-red', 'back-red', 'back-red']);
+    lift.targets.progress = 0.6;
+    lift.onUpdate();
+    expect(faces(layer).at(-1)).toBe('large-13h');
+    // 三張已經收成一疊，看不到第二、三張
+    expect(layer.children.every(({ x }) => x === 0)).toBe(true);
+    lift.onComplete();
+    expect(faces(layer)).toEqual(['large-4s', 'large-9c', 'large-13h']);
+    expect(layer.scale).toEqual([1, 1]);
+    expect(layer.children.every(({ x }) => x === 0)).toBe(true);
+  });
+
+  it('ignores the drag until the first card is in hand, then follows it', () => {
+    const { scene, layer, dim, lift } = openWith(9, false);
+    const pointer = (x: number) => ({ x, event: { timeStamp: x } });
+    dim.handlers.get('pointerdown')!(pointer(0));
+    scene.moves.get('pointermove')!(pointer(60));
+    lift.onComplete();
+    expect(layer.children.every(({ x }) => x === 0)).toBe(true);
+    scene.moves.get('pointermove')!(pointer(80));
+    expect(layer.children.at(-1)!.x).toBeGreaterThan(0);
+    expect(layer.children.at(-1)!.x).toBeLessThan(25);
+  });
+});
 
 describe('the second card on screen', () => {
   let now = 0;

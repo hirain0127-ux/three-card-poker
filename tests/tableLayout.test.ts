@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gameHeightFor } from '../src/config/game';
-import { SELECTED_CHIP_SCALE, tableLayout } from '../src/ui/tableLayout';
+import { SHARED_FOOTER, SHARED_SETTLE, buttonRow } from '../src/ui/sharedLayout';
+import { tableLayout } from '../src/ui/tableLayout';
 
 describe('game height', () => {
   it('fills a portrait phone and keeps the design ratio on wide screens', () => {
@@ -20,16 +21,58 @@ describe('table layout', () => {
     expect(l.dealerY + l.cardHeight / 2).toBeLessThan(l.playerLabelY - 40);
     expect(l.playerLabelY + 10).toBeLessThan(l.playerY - l.cardHeight / 2);
     expect(l.jpY - l.radius).toBeGreaterThan(l.playerBottom);
-    expect(l.play.y + l.play.box / 2).toBeLessThanOrEqual(l.chipY - (l.chipSize * SELECTED_CHIP_SCALE) / 2 + 1);
-    expect(l.pair.y + l.radius).toBeLessThan(l.settle.top);
-    expect(l.jpCards.y + jpCardHalf).toBeLessThan(l.settle.top);
+    const { chips, buttons } = SHARED_FOOTER;
+    const buttonTop = height - buttons.fromBottom - buttons.h / 2;
+    const chipLeft = chips.x - chips.hitRadius;
+    const chipTop = height - chips.fromBottom[0] - chips.glow.radius;
+    expect(l.play.y + l.play.box / 2).toBeLessThan(buttonTop);
+    expect(height - chips.fromBottom[2] + chips.hitRadius).toBeLessThan(buttonTop);
+    expect(360 + l.play.box / 2).toBeLessThan(chipLeft);
+    expect(l.sixCard.x + l.radius).toBeLessThan(chipLeft);
+    expect(chipTop).toBeGreaterThan(l.playerBottom);
+    // 賠率字：左邊兩段夾在 JP 牌與按鈕之間，右邊在籌碼上方
+    expect(l.prints.sixCardY - 76).toBeGreaterThan(l.jpCards.y + jpCardHalf);
+    expect(l.prints.anteBonusY - 40).toBeGreaterThan(l.prints.sixCardY + 76);
+    expect(l.prints.anteBonusY + 40).toBeLessThan(buttonTop);
+    expect(l.prints.pairY + 58 * l.prints.pairScale).toBeLessThan(chipTop);
+    expect(l.prints.pairY - 58 * l.prints.pairScale).toBeGreaterThan(l.playerBottom);
+    // 結算面板停在所有牌的下方、按鈕上方
+    expect(l.settleY - SHARED_SETTLE.h / 2).toBeCloseTo(l.jpCards.y + jpCardHalf + SHARED_SETTLE.belowCards);
+    expect(l.settleY + SHARED_SETTLE.h / 2).toBeLessThan(buttonTop);
     expect(l.jpCards.x + 82).toBeLessThanOrEqual(l.pair.x - l.radius + 3);
     expect(l.pair.x + l.radius).toBeLessThan(360 - l.radius);
-    expect(l.settle.top + l.settle.height).toBeLessThan(l.buttonY - 32);
   });
 
   it('shows larger cards than before on common phones', () => {
     expect(tableLayout(1226).cardHeight).toBeGreaterThan(190);
     expect(tableLayout(1558).cardHeight).toBeGreaterThan(300);
+  });
+
+  // 放牌區大小與位置已定案，改下方時不能動到
+  it.each([
+    [1200, 207, 249.5, 528.5, 632, 712, 0.514],
+    [1280, 247, 269.5, 588.5, 712, 792, 0.4308],
+    [1440, 306, 303, 681, 834, 918, 0.3477],
+    [1600, 306, 335, 713, 866, 983, 0.3477],
+  ])('keeps the card areas where they were at height %i', (height, card, dealer, player, bottom, jp, jpScale) => {
+    const l = tableLayout(height);
+    expect([l.cardHeight, l.dealerY, l.playerY, l.playerBottom, l.jpCards.x, l.jpCards.y]).toEqual([card, dealer, player, bottom, 98, jp]);
+    expect(l.jpCards.scale).toBeCloseTo(jpScale, 3);
+  });
+});
+
+describe('footer shared with the other table', () => {
+  it('stacks the chips at the lower right with touch areas that do not overlap', () => {
+    const { x, fromBottom, hitRadius } = SHARED_FOOTER.chips;
+    expect([x, ...fromBottom]).toEqual([638, 396, 280, 164]);
+    expect(fromBottom[0] - fromBottom[1]).toBeGreaterThanOrEqual(hitRadius * 2);
+    expect(fromBottom[1] - fromBottom[2]).toBeGreaterThanOrEqual(hitRadius * 2);
+    expect(x + SHARED_FOOTER.chips.glow.radius).toBeLessThan(700);
+  });
+
+  it('centres every row of buttons', () => {
+    expect(buttonRow(3)).toEqual([162, 360, 558]);
+    expect(buttonRow(2)).toEqual([261, 459]);
+    expect(buttonRow(1)).toEqual([360]);
   });
 });

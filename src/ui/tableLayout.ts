@@ -1,14 +1,12 @@
 import { GAME_HEIGHT } from '../config/game';
+import { SHARED_FOOTER, SHARED_SETTLE } from './sharedLayout';
 
 const CARD_ASPECT = 2.5 / 3.5;
 /** 三張牌剛好排滿桌面寬度時的高度。 */
 const MAX_CARD_HEIGHT = 306;
 /** 牌以外的東西用最小尺寸時需要的高度。 */
 const COMPACT_REST = 786;
-/** 籌碼選取後會放大。 */
-export const SELECTED_CHIP_SCALE = 1.125;
-
-/** 牌桌由上到下的位置。先把高度給牌，牌排滿寬度後再放大注區與籌碼。 */
+/** 牌桌由上到下的位置。先把高度給牌，牌排滿寬度後再放大注區。籌碼與按鈕在 sharedLayout。 */
 export function tableLayout(height: number) {
   const cardHeight = Math.min(MAX_CARD_HEIGHT, Math.floor((height - COMPACT_REST) / 2));
   const cardWidth = cardHeight * CARD_ASPECT;
@@ -18,8 +16,8 @@ export function tableLayout(height: number) {
   const radius = Math.round(48 + 9 * grow);
   /** 菱形內切圓直徑等於注區內徑時的半對角。 */
   const diamondHalf = Math.round(radius * Math.SQRT2);
-  const chipSize = Math.round(96 + 18 * grow);
-  const grown = (radius - 48) * 2 + (diamondHalf - 68) * 4 + (chipSize - 96) * SELECTED_CHIP_SCALE;
+  // 最後一項是留給下方的高度，放牌區的位置靠它定案，不要改
+  const grown = (radius - 48) * 2 + (diamondHalf - 68) * 4 + Math.round(18 * grow) * 1.125;
   const gap = Math.max(0, Math.floor((spare - grown) / 3));
 
   const titleY = 104 + Math.floor(gap / 2);
@@ -35,6 +33,13 @@ export function tableLayout(height: number) {
   const playY = anteY + diamondHalf - 24 + playBox / 2;
   const circleY = betsTop + 28 + radius;
   const rowWidth = cardWidth * 3 + cardGap * 2;
+  const jpCards = { x: 98, y: betsTop + 80, labelY: betsTop + 14, scale: 76 / cardWidth };
+  const jpBottom = jpCards.y + (cardHeight * jpCards.scale) / 2;
+  const { chips, buttons } = SHARED_FOOTER;
+  const chipsTop = height - chips.fromBottom[0] - chips.glow.radius;
+  /** 左側兩段賠率放在 JP 牌與按鈕之間的正中間。 */
+  const leftPrints = (jpBottom + height - buttons.fromBottom - buttons.h / 2) / 2;
+  const pairScale = Math.min(1, (chipsTop - betsTop) / 150);
 
   return {
     cardHeight,
@@ -55,14 +60,18 @@ export function tableLayout(height: number) {
     jpY,
     pair: { x: 236, y: circleY },
     sixCard: { x: 484, y: circleY },
-    jpCards: { x: 98, y: betsTop + 80, labelY: betsTop + 14, scale: 76 / cardWidth },
+    jpCards,
     anteY,
     play: { y: playY, box: playBox },
-    printY: (circleY + radius + height - 190) / 2,
-    chipSize,
-    chipY: height - 82 - (chipSize * SELECTED_CHIP_SCALE) / 2,
-    buttonY: height - 46,
-    settle: { top: height - 434, height: 350 },
+    /** 絨布上的賠率字：左邊 6 Card 與 Ante Bonus，右邊 Pair Plus 在籌碼上方。 */
+    prints: {
+      sixCardY: leftPrints - 45,
+      anteBonusY: leftPrints + 80,
+      pairY: chipsTop - 10 - 58 * pairScale,
+      pairScale,
+    },
+    /** 結算面板停下來時的中心，在最下面那排牌（JP）的下方。 */
+    settleY: jpBottom + SHARED_SETTLE.belowCards + SHARED_SETTLE.h / 2,
   };
 }
 

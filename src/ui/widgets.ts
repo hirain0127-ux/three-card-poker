@@ -1,6 +1,10 @@
 import Phaser from 'phaser';
 import { CASINO_FONT, FONT_FAMILY } from '../config/game';
 import { drawPremiumButton } from './drawButton';
+import { SHARED_FOOTER } from './sharedLayout';
+
+/** 下方按鈕與結算面板的字型，兩個遊戲相同。 */
+export const SERIF_FONT = 'Georgia, "Times New Roman", serif';
 
 export interface ButtonHandle {
   container: Phaser.GameObjects.Container;
@@ -13,7 +17,7 @@ export interface ButtonHandle {
 export function ensureButtonTextures(scene: Phaser.Scene): void {
   const sizes: Array<[string, number, number]> = [
     ['btn-hud', 92, 40],
-    ['btn-action', 196, 68],
+    ['btn-action', SHARED_FOOTER.buttons.w, SHARED_FOOTER.buttons.h],
     ['btn-wide', 240, 64],
     ['btn-close', 220, 60],
   ];
@@ -51,9 +55,9 @@ export function addButton(
   const offKey = `btn-${variant}-off`;
   const image = scene.add.image(0, 0, onKey).setDisplaySize(width, height);
   const text = scene.add
-    .text(0, -2, label, {
-      fontFamily: CASINO_FONT,
-      fontSize: variant === 'hud' ? '20px' : '28px',
+    .text(0, variant === 'action' ? -3 : -2, label, {
+      fontFamily: variant === 'action' ? SERIF_FONT : CASINO_FONT,
+      fontSize: `${{ hud: 20, action: SHARED_FOOTER.buttons.fontSize, wide: 28, close: 28 }[variant]}px`,
       color: '#f4e4b3',
       align: 'center',
     })

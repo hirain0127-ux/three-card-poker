@@ -19,8 +19,9 @@ import {
   type SqueezeConfig,
   type SqueezeState,
 } from '../game/squeeze';
+import type { CardBackColor } from '../game/cardBack';
 import type { Card } from '../rules/cards';
-import { CARD_ASPECT, CARD_DISPLAY_WIDTH, ensureLargeCardTexture } from './cards';
+import { CARD_ASPECT, CARD_DISPLAY_WIDTH, ensureLargeBackTexture, ensureLargeCardTexture } from './cards';
 import { HAND_SPRITES, type HandName } from './hands';
 import { RENDER_SCALE } from './hiDpi';
 import { addButton, addLabel } from './widgets';
@@ -43,8 +44,14 @@ const CONFIG: SqueezeConfig = {
   catchPauseMs: SQUEEZE_CATCH_PAUSE_MS,
 };
 
-/** 推第一張的左拇指、捏右上角的右手會跟著第一張走，其餘手指當煞車不動。 */
-const MOVING_HANDS: ReadonlySet<HandName> = new Set(['left-thumb', 'right-thumb', 'right-back']);
+/** 推第一張的左拇指、捏右上角的右拇指會跟著第一張走，其餘手指當煞車不動。 */
+const MOVING_HANDS: ReadonlySet<HandName> = new Set(['left-thumb', 'right-thumb']);
+
+/** 從桌上拿起三張牌背、翻到第一張的時間。 */
+const LIFT_MS = 620;
+/** 手從畫面外進出的距離。 */
+const HAND_AWAY = { left: -520, right: 420 };
+const handAway = (name: HandName): number => (name.startsWith('left') ? HAND_AWAY.left : HAND_AWAY.right);
 
 interface SqueezeViewOptions {
   /** 攤開後三張牌在牌桌上的中心。 */
@@ -67,6 +74,9 @@ export class SqueezeView {
   private config = CONFIG;
   private state: SqueezeState = createSqueezeState();
   private dragging = false;
+  private lifting = false;
+  private cards: readonly Card[] = [];
+  private back: CardBackColor = 'red';
   private finishing = false;
   private lastX = 0;
 
@@ -98,7 +108,7 @@ export class SqueezeView {
       this.hands.set(name, image);
       return image;
     };
-    const behind = (['left-back', 'left-finger-a', 'left-finger-b', 'right-back'] as const).map(sprite);
+    const behind = (['left-back'] as const).map(sprite);
     const front = (['left-front', 'left-thumb', 'right-thumb'] as const).map(sprite);
     this.hint = addLabel(scene, GAME_WIDTH / 2, 112 + DESIGN_OFFSET_Y, '', 26, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
     this.openAll = addButton(scene, 530, Math.min(1214 + DESIGN_OFFSET_Y, GAME_HEIGHT - 46), 220, 64, '全部打開', () => this.finish(), 'close').container;
@@ -121,7 +131,8 @@ export class SqueezeView {
     return this.root.visible;
   }
 
-  open(cards: readonly Card[]): void {
+  /** 自動拿起桌上三張牌背，手進場並翻到第一張，接著才能咪牌。 */
+  open(cards: readonly Card[], back: CardBackColor): void {
     if (cards.length !== 3 || this.visible) {
       return;
     }
@@ -129,21 +140,78 @@ export class SqueezeView {
     this.state = createSqueezeState();
     this.dragging = false;
     this.finishing = false;
-    this.cardLayer.setPosition(CARD_CENTER.x, CARD_CENTER.y).setRotation(CARD_TILT).setAlpha(1);
-    this.cardImages.forEach((image, index) => {
-      image.setTexture(ensureLargeCardTexture(this.scene, cards[2 - index]!)).setDisplaySize(CARD_WIDTH, CARD_HEIGHT);
-      this.shadows[index]!.setVisible(true);
-    });
+    this.cards = cards;
+    this.back = back;
+    this.cardLayer.setAlpha(1);
+    this.shadows.forEach((shadow) => shadow.setVisible(true));
     this.hands.forEach((image) => image.setAlpha(1));
+    this.hint.setVisible(false);
+    this.openAll.setVisible(false);
+    this.lifting = true;
+    this.layout();
+    // 先把大圖畫好，翻面時才不會卡
+    this.showFaces(true);
+    this.showFaces(false);
+    this.layoutLift(0);
+    this.root.setVisible(true);
+    const lift = { progress: 0 };
+    this.scene.tweens.add({
+      targets: lift,
+      progress: 1,
+      duration: LIFT_MS,
+      ease: 'Sine.easeInOut',
+      onUpdate: () => this.lifting && this.layoutLift(lift.progress),
+      onComplete: () => this.endLift(),
+    });
+  }
+
+  /** progress 0 是桌上三張牌背，1 是拿在手上、看到第一張。前半收成一疊，正中間翻面。 */
+  private layoutLift(progress: number): void {
+    const { table, tableGap } = this.options;
+    const from = CARD_DISPLAY_WIDTH / CARD_WIDTH;
+    const mix = (a: number, b: number): number => a + (b - a) * progress;
+    const scale = mix(from, 1);
+    this.cardLayer
+      .setPosition(mix(table.x, CARD_CENTER.x), mix(table.y, CARD_CENTER.y))
+      .setRotation(CARD_TILT * progress)
+      .setScale(scale * Math.max(0.02, Math.abs(Math.cos(Math.PI * progress))), scale);
+    const spread = Math.max(0, 1 - progress / 0.45) * ((CARD_DISPLAY_WIDTH + tableGap) / from);
+    this.cardImages.forEach((image, index) => {
+      const x = (1 - index) * spread;
+      image.setPosition(x, 0);
+      this.shadows[index]!.setPosition(x, 4);
+    });
+    this.showFaces(progress >= 0.5);
+    this.dim.setAlpha(progress);
+    this.hands.forEach((image, name) => {
+      image.setPosition(HAND_SPRITES[name].x + handAway(name) * (1 - progress), HAND_SPRITES[name].y + VIDEO_TOP);
+    });
+  }
+
+  private showFaces(faceUp: boolean): void {
+    this.cardImages.forEach((image, index) => {
+      const key = faceUp
+        ? ensureLargeCardTexture(this.scene, this.cards[2 - index]!)
+        : ensureLargeBackTexture(this.scene, this.back);
+      image.setTexture(key).setDisplaySize(CARD_WIDTH, CARD_HEIGHT);
+    });
+  }
+
+  private endLift(): void {
+    if (!this.lifting) {
+      return;
+    }
+    this.layoutLift(1);
+    this.lifting = false;
+    this.cardLayer.setPosition(CARD_CENTER.x, CARD_CENTER.y).setRotation(CARD_TILT).setScale(1);
     this.hint.setVisible(true);
     this.openAll.setVisible(true);
-    this.dim.setAlpha(1);
     this.layout();
-    this.root.setVisible(true);
   }
 
   hide(): void {
     this.root.setVisible(false);
+    this.lifting = false;
     this.dragging = false;
     this.finishing = false;
     // 不再引用大圖，外面才能安全釋放貼圖
@@ -151,7 +219,7 @@ export class SqueezeView {
   }
 
   update(): void {
-    if (this.visible && !this.finishing) {
+    if (this.visible && !this.lifting && !this.finishing) {
       this.state = tickSqueeze(this.state, performance.now(), this.config);
     }
   }
@@ -162,6 +230,11 @@ export class SqueezeView {
     }
     const now = performance.now();
     const x = pointer.x / RENDER_SCALE;
+    if (this.lifting) {
+      this.lastX = x;
+      this.fling.start(x, eventTime(pointer));
+      return;
+    }
     const before = this.state.stage;
     this.state = dragSqueeze(this.state, x - this.lastX, now, this.config);
     this.fling.move(x, eventTime(pointer));
@@ -177,7 +250,7 @@ export class SqueezeView {
       return;
     }
     this.dragging = false;
-    if (this.visible && !this.finishing && this.fling.isFling(eventTime(pointer))) {
+    if (this.visible && !this.lifting && !this.finishing && this.fling.isFling(eventTime(pointer))) {
       this.finish();
     }
   }
@@ -223,7 +296,7 @@ export class SqueezeView {
   }
 
   private finish(): void {
-    if (this.finishing || !this.visible) {
+    if (this.finishing || this.lifting || !this.visible) {
       return;
     }
     this.finishing = true;
@@ -235,7 +308,7 @@ export class SqueezeView {
     this.hands.forEach((image, name) => {
       this.scene.tweens.add({
         targets: image,
-        x: image.x + (name.startsWith('left') ? -520 : 420),
+        x: image.x + handAway(name),
         alpha: 0,
         duration: 240,
         ease: 'Cubic.easeIn',
