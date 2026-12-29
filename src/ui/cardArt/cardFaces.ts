@@ -62,9 +62,6 @@ export function indexSuitBox(): Box {
   return { left: INDEX_X - half, right: INDEX_X + half, top: y(SOURCE_SUIT.top), bottom: y(SOURCE_SUIT.bottom) };
 }
 
-/** 咪牌時蓋住角標小花色的範圍：避開上方的數字、牌邊與人物框。 */
-export const INDEX_SUIT_COVER: Box = { left: 6, right: 110, top: 146, bottom: 248 };
-
 /** 牌中央花色或人物框最高、最左會到哪裡；咪牌時不能從這裡露餡。 */
 export const BODY_TOP = FACE_HEIGHT / 2 + (SOURCE_FRAME.top - SOURCE_HEIGHT / 2) * BODY_SCALE;
 export const BODY_LEFT = FACE_WIDTH / 2 + (SOURCE_FRAME.left - SOURCE_WIDTH / 2) * BODY_SCALE;

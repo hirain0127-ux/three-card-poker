@@ -13,7 +13,7 @@ import type { Rank } from '../rules/cards';
 
 /**
  * first：只有第一張在動，露出第二張。
- * catch：第二張只露出數字的左邊約 3/4，花色還看不到，短暫卡住。
+ * catch：第二張的角標被第一張逐步讓出，數字露出左邊約 3/4 時短暫卡住。
  * second：第二張跟著動，露出第三張；第二張的數字同時慢慢開到完整。
  * done：咪牌結束。
  */
@@ -65,22 +65,6 @@ export function createSqueezeState(): SqueezeState {
 export function levelOffset(distance: number, tilt: number): { x: number; y: number } {
   return { x: distance, y: distance === 0 ? 0 : -distance * Math.tan(tilt) };
 }
-
-/**
- * 第二張角落的小花色要遮多少（1 全遮，0 不遮）。
- * 花色就在數字正下方，純往右拉一定會一起露出，所以卡點之前先留白，再往右拉才顯現。
- */
-export function suitCover(state: SqueezeState, config: SqueezeConfig = DEFAULT_SQUEEZE_CONFIG): number {
-  const catchAt = config.cardWidth * config.catchRatio;
-  const furthest = config.cardWidth * (config.indexRatio + config.maxPeekRatio);
-  const opened = (state.card1X - catchAt) / (furthest - catchAt);
-  return Math.min(1, Math.max(0, (SUIT_SHOWN_AT - opened) / (SUIT_SHOWN_AT - SUIT_SHOWS_FROM)));
-}
-
-/** 卡點之後再拉這個比例，花色才開始顯現；手指在卡點附近多滑一點不會露出來。 */
-const SUIT_SHOWS_FROM = 0.15;
-/** 再拉到這個比例，花色完全顯現，這時第一張剛好讓出整個花色。 */
-const SUIT_SHOWN_AT = 0.4;
 
 /** 第二、三張目前拉開的距離。 */
 export function peekWidth(state: SqueezeState): { second: number; third: number } {

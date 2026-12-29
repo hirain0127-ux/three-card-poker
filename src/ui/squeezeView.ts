@@ -15,15 +15,12 @@ import {
   finishSqueeze,
   isFullyPeeked,
   levelOffset,
-  suitCover,
   tickSqueeze,
   type SqueezeConfig,
   type SqueezeState,
 } from '../game/squeeze';
 import type { Card } from '../rules/cards';
 import { CARD_ASPECT, CARD_DISPLAY_WIDTH, ensureLargeCardTexture } from './cards';
-import { FACE_HEIGHT, FACE_WIDTH, INDEX_SUIT_COVER } from './cardArt/cardFaces';
-import { PAPER } from './cardArt/pen';
 import { HAND_SPRITES, type HandName } from './hands';
 import { RENDER_SCALE } from './hiDpi';
 import { addButton, addLabel } from './widgets';
@@ -63,8 +60,6 @@ export class SqueezeView {
   /** 依疊放順序：第三張、第二張、第一張。 */
   private readonly cardImages: Phaser.GameObjects.Image[];
   private readonly shadows: Phaser.GameObjects.Image[];
-  /** 蓋住第二張角落小花色的留白，跟牌面同色。 */
-  private readonly suitBlank: Phaser.GameObjects.Rectangle;
   private readonly hands = new Map<HandName, Phaser.GameObjects.Image>();
   private readonly hint: Phaser.GameObjects.Text;
   private readonly openAll: Phaser.GameObjects.Container;
@@ -89,23 +84,10 @@ export class SqueezeView {
         .setDisplaySize(CARD_WIDTH + SHADOW_MARGIN * 2, CARD_HEIGHT + SHADOW_MARGIN * 2),
     );
     this.cardImages = [0, 1, 2].map(() => scene.add.image(0, 0, SHADOW_KEY));
-    this.suitBlank = scene.add
-      .rectangle(
-        0,
-        0,
-        ((INDEX_SUIT_COVER.right - INDEX_SUIT_COVER.left) / FACE_WIDTH) * CARD_WIDTH,
-        ((INDEX_SUIT_COVER.bottom - INDEX_SUIT_COVER.top) / FACE_HEIGHT) * CARD_HEIGHT,
-        Phaser.Display.Color.HexStringToColor(PAPER).color,
-      )
-      .setOrigin(0);
     this.cardLayer = scene.add.container(
       CARD_CENTER.x,
       CARD_CENTER.y,
-      this.cardImages.flatMap((image, index) => [
-        this.shadows[index]!,
-        image,
-        ...(index === 1 ? [this.suitBlank] : []),
-      ]),
+      this.cardImages.flatMap((image, index) => [this.shadows[index]!, image]),
     );
     const sprite = (name: HandName) => {
       const { x, y, width, height } = HAND_SPRITES[name];
@@ -207,14 +189,6 @@ export class SqueezeView {
       this.cardImages[index]!.setPosition(x, y);
       this.shadows[index]!.setPosition(x, y + 4);
     });
-    const second = offsets[1]!;
-    this.suitBlank
-      .setPosition(
-        second.x + (INDEX_SUIT_COVER.left / FACE_WIDTH - 0.5) * CARD_WIDTH,
-        second.y + (INDEX_SUIT_COVER.top / FACE_HEIGHT - 0.5) * CARD_HEIGHT,
-      )
-      .setAlpha(suitCover(this.state, this.config))
-      .setVisible(!this.finishing);
     const handX = card1X / Math.cos(CARD_TILT);
     this.hands.forEach((image, name) => {
       const base = HAND_SPRITES[name];
@@ -268,7 +242,6 @@ export class SqueezeView {
       });
     });
     this.shadows.forEach((shadow) => shadow.setVisible(false));
-    this.suitBlank.setVisible(false);
     this.scene.tweens.add({ targets: this.dim, alpha: 0, duration: 380 });
     const { table, tableGap } = this.options;
     const scale = CARD_DISPLAY_WIDTH / this.cardImages[0]!.width;

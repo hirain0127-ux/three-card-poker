@@ -15,7 +15,6 @@ import {
   isFullyPeeked,
   levelOffset,
   peekWidth,
-  suitCover,
   tickSqueeze,
   type SqueezeConfig,
   type SqueezeState,
@@ -24,7 +23,6 @@ import { RANKS, SUITS, type Rank } from '../src/rules/cards';
 import {
   BODY_LEFT,
   EDGE_INSET,
-  INDEX_SUIT_COVER,
   indexNumberBox,
   indexSuitBox,
 } from '../src/ui/cardArt/cardFaces';
@@ -119,7 +117,7 @@ describe('pulling to the right', () => {
 });
 
 describe('second card at the catch', () => {
-  it.each(deck)('shows 72 to 78 percent of the drawn number and no suit, $name', ({ rank, suit }) => {
+  it.each(deck)('shows 72 to 78 percent of the drawn number, $name', ({ rank, suit }) => {
     const cfg = configFor(rank);
     const state = dragSqueeze(createSqueezeState(), 400, 0, cfg);
     expect(state.stage).toBe('catch');
@@ -132,41 +130,6 @@ describe('second card at the catch', () => {
     const shown = numberShown(outline.number, state, cfg);
     expect(shown).toBeGreaterThanOrEqual(0.72);
     expect(shown).toBeLessThanOrEqual(0.78);
-
-    // 花色整個在留白範圍內，留白不碰到數字
-    const { left, right, top, bottom } = INDEX_SUIT_COVER;
-    expect(outline.suit.length).toBeGreaterThan(0);
-    expect(outline.suit.every(({ x, y }) => x > left && x < right && y > top && y < bottom)).toBe(true);
-    expect(outline.number.every(({ y }) => y < top)).toBe(true);
-    expect(right).toBeLessThan(BODY_LEFT - 2);
-    expect(suitCover(state, cfg)).toBe(1);
-  });
-
-  it('keeps the suit blank all the way to the catch, then shows it before the pull ends', () => {
-    const cfg = configFor(14);
-    const suit = indexOutline({ rank: 14, suit: 's' }).suit;
-    let state = createSqueezeState();
-    let clearedAt = -1;
-    for (let step = 1; step <= 120; step += 1) {
-      const next = dragSqueeze(tickSqueeze(state, step * 200, cfg), 2, step * 200, cfg);
-      if (next.stage !== 'second') {
-        expect(suitCover(next, cfg)).toBe(1);
-      } else {
-        expect(suitCover(next, cfg)).toBeLessThanOrEqual(suitCover(state, cfg));
-      }
-      if (clearedAt < 0 && suitCover(next, cfg) === 0) {
-        clearedAt = step;
-        expect(openPoints(suit, next, cfg).length).toBe(suit.length);
-      }
-      state = next;
-    }
-    expect(clearedAt).toBeGreaterThan(0);
-  });
-
-  it.each([...RANKS])('does not leak the suit when the finger slips a little past the catch, rank %i', (rank) => {
-    const cfg = configFor(rank);
-    const caught = tickSqueeze(dragSqueeze(createSqueezeState(), 400, 0, cfg), 1000, cfg);
-    expect(suitCover(dragSqueeze(caught, 10, 1016, cfg), cfg)).toBe(1);
   });
 
   it('never covers the number again after the catch, and ends with it in full', () => {
