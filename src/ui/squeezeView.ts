@@ -3,6 +3,7 @@ import {
   DESIGN_OFFSET_Y,
   GAME_HEIGHT,
   GAME_WIDTH,
+  MAX_GAME_HEIGHT,
   SQUEEZE_CATCH_PAUSE_MS,
   SQUEEZE_INDEX_RATIO,
   SQUEEZE_MAX_PEEK_RATIO,
@@ -45,7 +46,7 @@ const CONFIG: SqueezeConfig = {
 };
 
 /** 捏著第一張的右手整隻跟著走，左手固定，牌從左拇指底下滑過去。 */
-const MOVING_HANDS: ReadonlySet<HandName> = new Set(['right-back', 'right-front']);
+const MOVING_HANDS: ReadonlySet<HandName> = new Set(['right-shade', 'right-back', 'right-front']);
 
 /** 從桌上拿起三張牌背、翻到第一張的時間。 */
 const LIFT_MS = 620;
@@ -86,7 +87,7 @@ export class SqueezeView {
   ) {
     ensureShadowTexture(scene);
     this.dim = scene.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0a0405, 0.9)
+      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, MAX_GAME_HEIGHT, 0x0a0405, 0.9)
       .setInteractive();
     this.shadows = [0, 1, 2].map(() =>
       scene.add
@@ -108,7 +109,7 @@ export class SqueezeView {
       this.hands.set(name, image);
       return image;
     };
-    const behind = (['left-back', 'right-back'] as const).map(sprite);
+    const behind = (['left-back', 'right-shade', 'right-back'] as const).map(sprite);
     const front = (['left-front', 'right-front'] as const).map(sprite);
     this.hint = addLabel(scene, GAME_WIDTH / 2, 112 + DESIGN_OFFSET_Y, '', 26, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
     this.openAll = addButton(scene, 530, Math.min(1214 + DESIGN_OFFSET_Y, GAME_HEIGHT - 46), 220, 64, '全部打開', () => this.finish(), 'close').container;
@@ -185,8 +186,8 @@ export class SqueezeView {
     this.dim.setAlpha(progress);
     this.hands.forEach((image, name) => {
       image.setPosition(HAND_SPRITES[name].x + handAway(name) * (1 - progress), HAND_SPRITES[name].y + VIDEO_TOP);
-      if (name.endsWith('back')) {
-        // 牌後那層在牌底下多補了一段，等牌快就位才出現
+      if (name === 'right-shade') {
+        // 指縫的暗影在牌底下多補了一段，等牌快就位才出現；手本身全程完整
         image.setAlpha(Math.max(0, (progress - 0.88) / 0.12));
       }
     });

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config/game';
+import { GAME_HEIGHT, GAME_WIDTH, MAX_GAME_HEIGHT } from '../config/game';
 import type { CardBackColor } from '../game/cardBack';
 import type { Card } from '../rules/cards';
 import { CARD_ASPECT, ensureLargeBackTexture, ensureLargeCardTexture } from './cards';
@@ -67,7 +67,7 @@ export class RevealView {
 
   constructor(private readonly scene: Phaser.Scene) {
     this.dim = scene.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0a0405, 0.88)
+      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, MAX_GAME_HEIGHT, 0x0a0405, 0.88)
       .setInteractive();
     this.title = addLabel(scene, GAME_WIDTH / 2, TITLE_Y, '', 34, '#f4d27a');
     this.root = scene.add.container(0, 0, [this.dim, this.title]).setDepth(45).setVisible(false);

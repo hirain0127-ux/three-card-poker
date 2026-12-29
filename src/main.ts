@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GAME_FPS, GAME_HEIGHT, GAME_WIDTH } from './config/game';
 import { GameScene } from './scenes/GameScene';
 import { RulesScene } from './scenes/RulesScene';
-import { RENDER_SCALE, installSharpText } from './ui/hiDpi';
+import { RENDER_SCALE, followOrientation, installSharpText } from './ui/hiDpi';
 import { loadDeckFaces } from './ui/cards';
 import './style.css';
 
@@ -45,6 +45,7 @@ async function boot(): Promise<void> {
     scene: [GameScene, RulesScene],
   });
 
+  followOrientation(game);
   game.scene.start('game', { seed: Number.isFinite(seed) ? seed : undefined });
   window.__TCP_GAME__ = game;
 }

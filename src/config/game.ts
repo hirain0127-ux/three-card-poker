@@ -33,12 +33,23 @@ export const GAME_WIDTH = 720;
 /** 原始設計高度。咪牌與彈出視窗以此為準，再置中到實際高度。 */
 export const DESIGN_HEIGHT = 1280;
 
+/** 最長的手機畫面，遮罩和手都要蓋得到這麼高。 */
+export const MAX_GAME_HEIGHT = 1600;
+
 /** 直式手機把畫面高度撐滿，不留上下黑邊；橫式或桌機維持原始比例。 */
 export function gameHeightFor(width: number, height: number): number {
   if (!(width > 0) || height / width < 1.2) {
     return DESIGN_HEIGHT;
   }
-  return Math.min(1600, Math.max(1200, Math.round((GAME_WIDTH * height) / width)));
+  return Math.min(MAX_GAME_HEIGHT, Math.max(1200, Math.round((GAME_WIDTH * height) / width)));
+}
+
+/**
+ * 載入後手機轉向時的畫布高度。牌桌照載入時的高度排好就不動；
+ * 橫著載入再轉直式時上下加高，咪牌的手才不會在畫面中間被切平。
+ */
+export function canvasHeightFor(width: number, height: number, loadedHeight: number): number {
+  return Math.max(loadedHeight, gameHeightFor(width, height));
 }
 
 export const GAME_HEIGHT = measureGameHeight();
