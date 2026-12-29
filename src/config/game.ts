@@ -29,6 +29,20 @@ export const JACKPOT_CONTRIBUTION = 20;
 export const GAME_WIDTH = 720;
 export const GAME_HEIGHT = 1280;
 
+export const SQUEEZE_STORAGE_KEY = 'three-card-poker-squeeze-v1';
+
+/** 咪牌快速右滑結束的速度門檻，單位為遊戲座標像素／毫秒。 */
+export const SQUEEZE_FLING_VELOCITY = 1.15;
+
+/** 第二張露出此比例牌寬時觸發「卡一點」。 */
+export const SQUEEZE_CATCH_RATIO = 0.3;
+
+/** 第二、三張左側最多露出的牌寬比例。 */
+export const SQUEEZE_MAX_PEEK_RATIO = 0.33;
+
+/** 卡點停頓時間。 */
+export const SQUEEZE_CATCH_PAUSE_MS = 150;
+
 export const FONT_FAMILY =
   '"WenQuanYi Micro Hei", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
 

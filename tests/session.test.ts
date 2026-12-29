@@ -44,6 +44,34 @@ describe('betting session', () => {
     expect(session.snapshot().phase).toBe('settled');
   });
 
+  it('deals jackpot cards only when this round has a jackpot wager', () => {
+    const withoutJp = new ThreeCardPokerSession({ bankroll: STARTING_BANKROLL, seed: 1 });
+    withoutJp.setNextDeck(stackedDeck('7c 7d 7h 2s 3d 8c As Ks'));
+    withoutJp.placeBet('ante');
+    withoutJp.start();
+    expect(withoutJp.snapshot().jackpotBet).toBe(false);
+    expect(withoutJp.snapshot().communityCards).toHaveLength(0);
+    withoutJp.fold();
+    expect(withoutJp.snapshot().jackpot?.wagered).toBe(false);
+    expect(withoutJp.snapshot().communityCards).toHaveLength(0);
+
+    const withJp = new ThreeCardPokerSession({ bankroll: STARTING_BANKROLL, seed: 1 });
+    withJp.setNextDeck(stackedDeck('7c 7d 2h Qc 8d 3s 7h Ks'));
+    withJp.placeBet('ante');
+    withJp.toggleJackpot();
+    withJp.start();
+    const dealt = withJp.snapshot();
+    expect(dealt.communityCards).toHaveLength(2);
+    withJp.playHand();
+    const settled = withJp.snapshot();
+    expect(settled.jackpot?.hand?.cards).toHaveLength(5);
+    expect(settled.jackpot?.hand?.cards).toEqual([
+      ...settled.playerCards,
+      ...settled.communityCards,
+    ]);
+    expect(settled.jackpot?.hand?.category).toBe('threeOfAKind');
+  });
+
   it('places a fixed 100 jackpot wager and contributes 20 to the pool', () => {
     const session = new ThreeCardPokerSession({ bankroll: STARTING_BANKROLL, seed: 1 });
     session.placeBet('ante');

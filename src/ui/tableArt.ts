@@ -9,13 +9,6 @@ export function ensureTableTextures(scene: Phaser.Scene): void {
     drawTable(canvas);
     scene.textures.addCanvas('table-felt', canvas);
   }
-  if (!scene.textures.exists('card-back')) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 176;
-    canvas.height = 232;
-    drawCardBack(canvas);
-    scene.textures.addCanvas('card-back', canvas);
-  }
 }
 
 function drawTable(canvas: HTMLCanvasElement): void {
@@ -103,47 +96,8 @@ function drawWatermark(ctx: CanvasRenderingContext2D, w: number, _h: number): vo
   ctx.textAlign = 'center';
   ctx.fillText('HB POKER CLUB', 0, 0);
   ctx.font = `600 22px ${CASINO_FONT}`;
-  ctx.fillText('THREE CARD POKER', 0, 36);
+  ctx.fillText('Three Card Poker', 0, 36);
   ctx.restore();
-}
-
-function drawCardBack(canvas: HTMLCanvasElement): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    return;
-  }
-  roundRect(ctx, 4, 4, 168, 224, 14);
-  ctx.fillStyle = '#123d2c';
-  ctx.fill();
-  ctx.strokeStyle = '#d4b36a';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-
-  ctx.save();
-  roundRect(ctx, 14, 14, 148, 204, 10);
-  ctx.clip();
-  ctx.fillStyle = '#0f3326';
-  ctx.fillRect(0, 0, 176, 232);
-  ctx.strokeStyle = 'rgba(212, 179, 106, 0.35)';
-  ctx.lineWidth = 1.5;
-  for (let i = -8; i < 16; i += 1) {
-    ctx.beginPath();
-    ctx.moveTo(i * 18, 0);
-    ctx.lineTo(i * 18 + 120, 232);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(i * 18, 232);
-    ctx.lineTo(i * 18 + 120, 0);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  ctx.fillStyle = 'rgba(232, 206, 140, 0.9)';
-  ctx.font = `700 22px ${CASINO_FONT}`;
-  ctx.textAlign = 'center';
-  ctx.fillText('HB', 88, 108);
-  ctx.font = `600 12px ${CASINO_FONT}`;
-  ctx.fillText('POKER CLUB', 88, 128);
 }
 
 function roundRect(

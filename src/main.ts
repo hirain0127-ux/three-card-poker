@@ -22,3 +22,11 @@ const game = new Phaser.Game({
 
 game.scene.start('game', { seed: Number.isFinite(seed) ? seed : undefined });
 
+declare global {
+  interface Window {
+    __TCP_GAME__?: Phaser.Game;
+  }
+}
+
+window.__TCP_GAME__ = game;
+

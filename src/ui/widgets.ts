@@ -1,11 +1,39 @@
 import Phaser from 'phaser';
 import { CASINO_FONT, FONT_FAMILY } from '../config/game';
+import { drawPremiumButton } from './drawButton';
 
 export interface ButtonHandle {
   container: Phaser.GameObjects.Container;
   setLabel(text: string): void;
   setEnabled(enabled: boolean): void;
   setVisible(visible: boolean): void;
+  setPosition(x: number, y: number): void;
+}
+
+export function ensureButtonTextures(scene: Phaser.Scene): void {
+  const sizes: Array<[string, number, number]> = [
+    ['btn-hud', 92, 40],
+    ['btn-action', 196, 68],
+    ['btn-wide', 240, 64],
+    ['btn-close', 220, 60],
+  ];
+  for (const [key, width, height] of sizes) {
+    addButtonTexture(scene, `${key}-on`, width, height, true);
+    addButtonTexture(scene, `${key}-off`, width, height, false);
+  }
+}
+
+function addButtonTexture(
+  scene: Phaser.Scene,
+  key: string,
+  width: number,
+  height: number,
+  enabled: boolean,
+): void {
+  if (scene.textures.exists(key)) {
+    return;
+  }
+  scene.textures.addCanvas(key, drawPremiumButton(width, height, enabled));
 }
 
 export function addButton(
@@ -15,26 +43,27 @@ export function addButton(
   width: number,
   height: number,
   label: string,
-  fill: number,
   onClick: () => void,
+  variant: 'hud' | 'action' | 'wide' | 'close' = 'action',
 ): ButtonHandle {
-  const shadow = scene.add.rectangle(3, 5, width, height, 0x000000, 0.35);
-  const bg = scene.add.rectangle(0, 0, width, height, fill, 1).setStrokeStyle(3, 0xd4b36a);
-  const highlight = scene.add.rectangle(0, -height * 0.22, width - 10, height * 0.28, 0xffffff, 0.08);
+  ensureButtonTextures(scene);
+  const onKey = `btn-${variant}-on`;
+  const offKey = `btn-${variant}-off`;
+  const image = scene.add.image(0, 0, onKey).setDisplaySize(width, height);
   const text = scene.add
-    .text(0, 0, label, {
+    .text(0, -2, label, {
       fontFamily: CASINO_FONT,
-      fontSize: '26px',
-      color: '#f6e7c1',
+      fontSize: variant === 'hud' ? '16px' : '24px',
+      color: '#f4e4b3',
       align: 'center',
     })
     .setOrigin(0.5);
-  const container = scene.add.container(x, y, [shadow, bg, highlight, text]);
+  const container = scene.add.container(x, y, [image, text]);
   container.setSize(width, height);
-  bg.setInteractive({ useHandCursor: true });
+  image.setInteractive({ useHandCursor: true });
 
   let enabled = true;
-  bg.on('pointerdown', () => {
+  image.on('pointerdown', () => {
     if (!enabled) {
       return;
     }
@@ -55,11 +84,15 @@ export function addButton(
     },
     setEnabled(next: boolean) {
       enabled = next;
-      bg.setFillStyle(next ? fill : 0x3a3a3a, 1);
+      image.setTexture(next ? onKey : offKey);
+      image.setDisplaySize(width, height);
       text.setAlpha(next ? 1 : 0.55);
     },
     setVisible(visible: boolean) {
       container.setVisible(visible);
+    },
+    setPosition(nx: number, ny: number) {
+      container.setPosition(nx, ny);
     },
   };
 }

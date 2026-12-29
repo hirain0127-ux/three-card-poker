@@ -13,8 +13,16 @@ describe('seeded shuffle', () => {
     expect(new Set(a).size).toBe(52);
   });
 
-  it('deals player 3, dealer 3, and 2 jackpot community cards', () => {
+  it('deals player 3 and dealer 3 without jackpot cards by default', () => {
     const dealt = dealRound(shuffledDeck(createRng(7)));
+    expect(dealt.player).toHaveLength(3);
+    expect(dealt.dealer).toHaveLength(3);
+    expect(dealt.community).toHaveLength(0);
+    expect(dealt.remaining).toHaveLength(46);
+  });
+
+  it('deals 2 jackpot cards only when the jackpot wager is included', () => {
+    const dealt = dealRound(shuffledDeck(createRng(7)), true);
     expect(dealt.player).toHaveLength(3);
     expect(dealt.dealer).toHaveLength(3);
     expect(dealt.community).toHaveLength(2);

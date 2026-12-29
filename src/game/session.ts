@@ -234,10 +234,10 @@ export class ThreeCardPokerSession {
 
     const deck = this.stackedDeck ?? shuffledDeck(this.rng);
     this.stackedDeck = null;
-    const dealt = dealRound(deck);
+    const dealt = dealRound(deck, this.jackpotBet);
     this.playerCards = dealt.player;
     this.dealerCards = dealt.dealer;
-    this.communityCards = dealt.community;
+    this.communityCards = this.jackpotBet ? dealt.community : [];
     this.play = 0;
     this.settlement = null;
     this.jackpot = null;

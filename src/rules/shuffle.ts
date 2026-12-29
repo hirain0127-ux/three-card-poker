@@ -23,17 +23,18 @@ export interface DealtRound {
 }
 
 /**
- * 發牌順序：玩家 3、莊家 3、JP 公共牌 2。
- * 公共牌只用於 JP，不影響三張撲克主遊戲。
+ * 發牌順序：玩家 3、莊家 3。只有這局有押 JP 時才再發 2 張 JP CARDS。
+ * JP CARDS 只用於 JP，不影響 Three Card Poker 主遊戲。
  */
-export function dealRound(deck: readonly Card[]): DealtRound {
-  if (deck.length < 8) {
+export function dealRound(deck: readonly Card[], includeJackpotCards = false): DealtRound {
+  const needed = includeJackpotCards ? 8 : 6;
+  if (deck.length < needed) {
     throw new Error('Deck does not have enough cards');
   }
   return {
     player: deck.slice(0, 3),
     dealer: deck.slice(3, 6),
-    community: deck.slice(6, 8),
-    remaining: deck.slice(8),
+    community: includeJackpotCards ? deck.slice(6, 8) : [],
+    remaining: deck.slice(needed),
   };
 }

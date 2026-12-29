@@ -16,40 +16,55 @@ import {
 } from '../config/game';
 import { HAND3_NAME } from '../rules/hand3';
 import { HAND5_NAME } from '../rules/hand5';
-import { addButton } from '../ui/widgets';
+import { addButton, ensureButtonTextures } from '../ui/widgets';
 
 export class RulesScene extends Phaser.Scene {
+  private dragStartY = 0;
+  private contentStartY = 0;
+  private content?: Phaser.GameObjects.Container;
+  private minY = 0;
+
   constructor() {
     super('rules');
   }
 
   create(): void {
-    this.cameras.main.setBackgroundColor('#0b3d2e');
-    this.add.rectangle(360, 640, 720, 1280, 0x0b3d2e);
+    ensureButtonTextures(this);
+    this.cameras.main.setBackgroundColor('#06261c');
+    this.add.rectangle(360, 640, 720, 1280, 0x0d3b28);
+    this.add.rectangle(360, 56, 720, 112, 0x2a1b10);
 
     this.add
       .text(360, 36, 'HB POKER CLUB', {
         fontFamily: FONT_FAMILY,
         fontSize: '18px',
-        color: '#f4d27a',
+        color: '#f4e4b3',
       })
       .setOrigin(0.5);
     this.add
       .text(360, 68, '規則說明', {
         fontFamily: FONT_FAMILY,
-        fontSize: '40px',
-        color: '#f4d27a',
+        fontSize: '30px',
+        color: '#f4e4b3',
       })
       .setOrigin(0.5);
+
+    this.add.rectangle(360, 1232, 720, 96, 0x0d3b28);
+    addButton(this, 360, 1232, 220, 60, '返回遊戲', () => {
+      this.scene.stop();
+      this.scene.resume('game');
+    }, 'close');
 
     const lines = [
       '玩家對莊家，使用虛擬籌碼，不涉及真錢。',
       `起始籌碼 ${formatAmount(STARTING_BANKROLL)}，可一鍵重置。`,
-      `先選籌碼（100 / 500 / 1000），再點注區加碼。`,
+      '先選籌碼（100 / 500 / 1000），再點注區加碼。',
       `每個有押的注區至少 ${formatAmount(MIN_BET)}，且須為 ${formatAmount(MIN_BET)} 的倍數。`,
       '可只下 Ante 或只下 Pair Plus，但至少要下一注。JP 與 6-Card Bonus 可選擇是否參加。',
       '6-Card Bonus 須先有 Ante 或 Pair Plus，最低 100。',
       '押注完成後按「開始」才發牌。結算後可用「重複下注」。',
+      '點開的牌可再點一次放大查看牌面。',
+      '設定可切換「咪牌」或「直接開牌」。咪牌時點玩家的牌，往右慢慢拉開；快速右滑或按「全部打開」可結束。',
       '',
       '流程：雙方各拿 3 張。有下 Ante 時，看牌後可跟注等額 Play 或棄牌。',
       '棄牌輸掉 Ante；Pair Plus 與 6-Card Bonus 仍結算；棄牌則 JP 不賠。',
@@ -68,12 +83,13 @@ export class RulesScene extends Phaser.Scene {
       `同花 ${PAIR_PLUS_ODDS.flush}:1、一對 ${PAIR_PLUS_ODDS.pair}:1，其他輸。`,
       '',
       '6-Card Bonus：玩家 3 張加莊家 3 張，任選最好 5 張。三條以上才贏。',
-      '與主遊戲輸贏、莊家合不合格、JP 公共牌都無關。',
+      '與主遊戲輸贏、莊家合不合格、JP CARDS 都無關。',
       `皇家同花順 ${SIX_CARD_BONUS_ODDS.royalFlush}:1、同花順 ${SIX_CARD_BONUS_ODDS.straightFlush}:1、四條 ${SIX_CARD_BONUS_ODDS.fourOfAKind}:1`,
       `葫蘆 ${SIX_CARD_BONUS_ODDS.fullHouse}:1、同花 ${SIX_CARD_BONUS_ODDS.flush}:1、順子 ${SIX_CARD_BONUS_ODDS.straight}:1、三條 ${SIX_CARD_BONUS_ODDS.threeOfAKind}:1`,
       '',
       `JP 固定押 ${formatAmount(JACKPOT_WAGER)}，有押才參加。`,
-      'JP 看玩家 3 張 + 莊家翻開的 2 張公共牌，共 5 張。',
+      '只有這局有押 JP 才發 2 張 JP CARDS，放在 JP 注區旁。沒押就不發、不顯示。',
+      'JP 看玩家 3 張 + JP CARDS 2 張，共 5 張。',
       `彩池起始 ${formatAmount(JACKPOT_SEED)}，每注撥 ${formatAmount(JACKPOT_CONTRIBUTION)}。`,
       '皇家同花順拿 100% 彩池後重置；同花順拿 10% 並只扣該部分。',
       '其餘固定倍數由莊家支付，不扣彩池。for 1 含本金，押注不另退回。',
@@ -88,19 +104,27 @@ export class RulesScene extends Phaser.Scene {
         .join('、')}`,
     ];
 
-    this.add
-      .text(36, 100, lines.join('\n'), {
-        fontFamily: FONT_FAMILY,
-        fontSize: '17px',
-        color: '#f7f1de',
-        lineSpacing: 1,
-        wordWrap: { width: 648 },
-      })
-      .setOrigin(0, 0);
+    this.content = this.add.container(0, 120);
+    const body = this.add.text(36, 0, lines.join('\n'), {
+      fontFamily: FONT_FAMILY,
+      fontSize: '18px',
+      color: '#f7f1de',
+      lineSpacing: 4,
+      wordWrap: { width: 648 },
+    });
+    this.content.add(body);
+    this.minY = Math.min(120, 1160 - body.height);
 
-    addButton(this, 360, 1232, 280, 64, '返回遊戲', 0x1f6b45, () => {
-      this.scene.stop();
-      this.scene.resume('game');
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      this.dragStartY = pointer.y;
+      this.contentStartY = this.content?.y ?? 120;
+    });
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      if (!pointer.isDown || !this.content) {
+        return;
+      }
+      const next = Phaser.Math.Clamp(this.contentStartY + (pointer.y - this.dragStartY), this.minY, 120);
+      this.content.y = next;
     });
   }
 }
