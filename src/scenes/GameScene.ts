@@ -40,7 +40,8 @@ import { addArcPrint, addFeltPrint } from '../ui/feltPrint';
 import { preloadHands } from '../ui/hands';
 import { fitCamera } from '../ui/hiDpi';
 import { RevealView } from '../ui/revealView';
-import { settlementSummary, verdictOf, verdictWord } from '../ui/settlement';
+import { jackpotShow } from '../ui/jackpotShow';
+import { SETTLE_PANEL_H, settlementSummary, verdictOf, verdictWord } from '../ui/settlement';
 import { SHARED_FOOTER, SHARED_SETTLE, buttonRow } from '../ui/sharedLayout';
 import { SqueezeView } from '../ui/squeezeView';
 import { ensureTableTextures } from '../ui/tableArt';
@@ -701,7 +702,9 @@ export class GameScene extends Phaser.Scene {
       this.showButtons(decision ? [this.foldButton, this.playButton] : settled ? [this.nextButton, this.rebetButton] : []);
     }
 
-    this.renderSettlePanel(settled && this.cardsRevealed && !holdingDeal);
+    // 棄牌又押了 JP 時，先看完五張牌再結算
+    const showingFold = this.revealing !== null && Boolean(snap.settlement?.folded);
+    this.renderSettlePanel(settled && this.cardsRevealed && !holdingDeal && !showingFold);
     this.chipLayer.setVisible(betting);
 
     if (!holdingDeal && this.lastPhase === 'betting' && !betting) {
@@ -728,11 +731,13 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** 棄牌：不用浮起來逐張翻，莊家與 JP 的牌在原位一起翻開並結算。 */
+  /** 棄牌：不用逐張翻，莊家與 JP 的牌在原位一起翻開。有押 JP 時再浮起五張給玩家看，然後結算。 */
   private revealAllAtOnce(): void {
     this.dealerRevealed = true;
-    if (this.session.snapshot().jackpotPending) {
+    const showFive = this.session.snapshot().jackpotPending;
+    if (showFive) {
       this.session.revealJackpot();
+      this.revealing = 'jackpot';
     }
     this.jpRevealed = true;
     this.refresh();
@@ -743,7 +748,14 @@ export class GameScene extends Phaser.Scene {
         this.tweens.add({ targets: card, scaleX, duration: 200, ease: 'Sine.easeOut' });
       });
     });
-    this.animatePayout();
+    if (!showFive) {
+      this.animatePayout();
+      return;
+    }
+    this.floatCards('jackpot', 700, () => {
+      this.refresh();
+      this.animatePayout();
+    });
   }
 
   private startDealerReveal(delay: number): void {
@@ -764,7 +776,7 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** 桌上的牌浮到最上層逐張翻開，翻完放回原位。 */
+  /** 桌上的牌浮到最上層逐張翻開，翻完放回原位。JP 開完會再把玩家三張拉上來，五張一起看。 */
   private floatCards(who: 'dealer' | 'jackpot', delay: number, onDone: () => void): void {
     const round = this.session.snapshot().roundNumber;
     this.revealing = who;
@@ -774,17 +786,34 @@ export class GameScene extends Phaser.Scene {
         return;
       }
       const layer = who === 'dealer' ? this.dealerCardsLayer : this.communityLayer;
-      const views = layer.list as Phaser.GameObjects.Container[];
-      const table = views.map((view) => ({ x: layer.x + view.x, y: layer.y + view.y }));
+      const spots = (from: Phaser.GameObjects.Container) =>
+        (from.list as Phaser.GameObjects.Container[]).map((view) => ({ x: from.x + view.x, y: from.y + view.y }));
+      const folded = Boolean(snap.settlement?.folded);
       layer.setVisible(false);
+      if (who === 'jackpot') {
+        // 開完會換成最終合計，先收掉主注的結果，免得疊在五張牌的說明後面
+        this.settlePanel?.setVisible(false);
+      }
       void this.reveal?.open({
         title: who === 'dealer' ? '莊家開牌' : 'JP 開牌',
         cards: who === 'dealer' ? snap.dealerCards : snap.communityCards,
         back: snap.cardBack,
-        table,
+        table: spots(layer),
         tableWidth: CARD_DISPLAY_WIDTH * (who === 'dealer' ? 1 : JP_CARDS.scale),
+        faceUp: who === 'jackpot' && folded,
+        hand:
+          who === 'jackpot'
+            ? {
+                cards: snap.playerCards,
+                table: spots(this.playerCardsLayer),
+                tableWidth: CARD_DISPLAY_WIDTH,
+                show: jackpotShow(snap.communityCards, snap.playerCards, folded),
+                onLift: () => this.playerCardsLayer.setVisible(false),
+              }
+            : undefined,
         onDone: () => {
           layer.setVisible(true);
+          this.playerCardsLayer.setVisible(true);
           this.revealing = null;
           onDone();
         },
@@ -813,19 +842,20 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const style = SHARED_SETTLE;
-    const { colors, bets, hands } = style;
+    const { colors, bets } = style;
+    const height = SETTLE_PANEL_H;
     const left = -style.w / 2;
-    const top = -style.h / 2;
+    const top = -height / 2;
     const text = (x: number, y: number, value: string, size: number, color: string, maxWidth: number) => {
       const label = this.add.text(x, top + y, value, { fontFamily: SERIF_FONT, fontSize: `${size}px`, color }).setOrigin(0.5);
       return label.setScale(Math.min(1, maxWidth / label.width));
     };
 
     const panel = this.add.graphics();
-    panel.fillStyle(style.fill, style.fillAlpha).fillRoundedRect(left, top, style.w, style.h, style.radius);
-    panel.lineStyle(style.strokeWidth, style.stroke, 0.95).strokeRoundedRect(left, top, style.w, style.h, style.radius);
+    panel.fillStyle(style.fill, style.fillAlpha).fillRoundedRect(left, top, style.w, height, style.radius);
+    panel.lineStyle(style.strokeWidth, style.stroke, 0.95).strokeRoundedRect(left, top, style.w, height, style.radius);
     panel.lineStyle(1, style.stroke, 0.45);
-    style.rules.forEach((y) => panel.lineBetween(left + 16, top + y, -left - 16, top + y));
+    panel.lineBetween(left + 16, top + style.rules[0], -left - 16, top + style.rules[0]);
     const inner = style.w - 32;
     const parts: Phaser.GameObjects.GameObject[] = [
       panel,
@@ -846,7 +876,6 @@ export class GameScene extends Phaser.Scene {
       add(bets.wordY, verdictWord(net), bets.wordSize, color);
       add(bets.amountY, signedAmount(net), bets.amountSize, color);
     });
-    summary.hands.forEach((line, index) => parts.push(text(0, hands.y[index]!, line, hands.fontSize, colors.push, inner)));
 
     const layer = this.add.container(360, GAME_HEIGHT / 2, parts).setDepth(8);
     this.settlePanel = layer;
@@ -855,7 +884,7 @@ export class GameScene extends Phaser.Scene {
       layer.setScale(1).setAlpha(1);
       this.tweens.add({ targets: layer, y: LAYOUT.settleY, delay, duration: style.settleMs, ease: 'Cubic.easeInOut' });
     };
-    panel.setInteractive(new Phaser.Geom.Rectangle(left, top, style.w, style.h), Phaser.Geom.Rectangle.Contains);
+    panel.setInteractive(new Phaser.Geom.Rectangle(left, top, style.w, height), Phaser.Geom.Rectangle.Contains);
     panel.once('pointerup', () => settle(0));
     layer.setScale(0.7).setAlpha(0);
     this.tweens.add({

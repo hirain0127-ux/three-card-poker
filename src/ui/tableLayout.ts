@@ -1,4 +1,5 @@
 import { GAME_HEIGHT } from '../config/game';
+import { SETTLE_PANEL_H } from './settlement';
 import { SHARED_FOOTER, SHARED_SETTLE } from './sharedLayout';
 
 const CARD_ASPECT = 2.5 / 3.5;
@@ -71,7 +72,7 @@ export function tableLayout(height: number) {
       pairScale,
     },
     /** 結算面板停下來時的中心，在最下面那排牌（JP）的下方。 */
-    settleY: jpBottom + SHARED_SETTLE.belowCards + SHARED_SETTLE.h / 2,
+    settleY: jpBottom + SHARED_SETTLE.belowCards + SETTLE_PANEL_H / 2,
   };
 }
 

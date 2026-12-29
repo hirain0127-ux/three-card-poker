@@ -51,9 +51,12 @@ def pack(out, scale):
     ImageDraw.Draw(mask).polygon([((x - X0) * scale, (y - Y0) * scale) for x, y in card], fill=255)
     mask = np.asarray(mask.filter(ImageFilter.GaussianBlur(3 * scale))) / 255
     x = np.linspace(X0, X1, size[0])[None, :]
+    y = np.linspace(Y0, Y1, size[1])[:, None]
+    # 食指夾在牌和右手拇指之間，影片裡最暗；小指從指根到指尖漸亮
+    index = np.clip((x - 480) / 80, 0, 1) * np.clip((468 - y) / 24, 0, 1)
     level = {
-        'left-back': 0.88 - 0.30 * np.clip((x - 150) / 350, 0, 1),
-        'left-front': np.full_like(x, 0.80),
+        'left-back': (0.88 - 0.30 * np.clip((x - 150) / 350, 0, 1)) * (1 - 0.42 * index),
+        'left-front': np.interp(x, [120, 262, 420, 570], [0.64, 0.60, 0.635, 0.76]),
     }
     for layer in LAYERS:
         image = Image.open(f'{out}/{layer}.png').convert('RGBA')
@@ -64,7 +67,7 @@ def pack(out, scale):
         flat = np.exp(-(np.abs(rgb - soft).max(-1) / 0.045) ** 2)[..., None] * (alpha > 0.99)[..., None]
         rgb = rgb * (1 - flat) + soft * flat
         if layer in level:
-            g = level[layer][..., None]
+            g = np.broadcast_to(level[layer], alpha.shape)[..., None]
             k = np.clip((0.9 - g) / 0.35, 0, 1)
             rgb = rgb * g * (1 - k + k * np.array([1.16, 0.88, 0.80]))
         if os.path.exists(f'{out}/{layer}-shadow.png'):
@@ -201,6 +204,17 @@ def build(name,chains,k=30,creases=(),nail=None,tips=()):
     ca=me.color_attributes.new('skin','FLOAT_COLOR','POINT'); ca.data.foreach_set('color',np.hstack([col,np.ones((N,1))]).astype('f4').ravel())
     na=me.attributes.new('nail','FLOAT','POINT'); na.data.foreach_set('value',nm.astype('f4'))
     me.shade_smooth(); me.materials.append(mat); return o
+def nail_edge(host,tip,r,axis,roll):
+    """指腹朝鏡頭的手指：指甲在背面，只從指尖後方露出前緣。影片量到露出的高約指寬一半、厚約指寬一成。"""
+    if host not in HI: return
+    a=np.array(axis,float); a/=np.linalg.norm(a); up=np.array([0,-math.sin(math.radians(roll)),math.cos(math.radians(roll))]); up-=a*(up@a); up/=np.linalg.norm(up); b=np.cross(a,up)
+    W,T=np.meshgrid(np.linspace(-1,1,49),np.linspace(0,1,25),indexing='ij'); half=math.asin(.71); y=np.sin(W*half)
+    s=-.45+T*(.45+np.sqrt(1-y*y)+.12*np.clip(1-(y/.6)**4,0,1)-1.3*np.clip(np.abs(y)-.48,0,1)); R=.97*(1-.30*np.clip(s,0,1.2)**2)
+    v=np.array(tip,float)+r*(s[...,None]*a+(R*np.cos(W*half))[...,None]*up+y[...,None]*b); v=v.reshape(-1,3)
+    i=np.arange(48)[:,None]*25+np.arange(24)[None]; i=i.ravel(); me=bpy.data.meshes.new(host+'-nail'); me.from_pydata(v.tolist(),[],np.c_[i,i+25,i+26,i+1].tolist())
+    ca=me.color_attributes.new('skin','FLOAT_COLOR','POINT'); ca.data.foreach_set('color',np.tile([.88,.70,.57,1],(len(v),1)).astype('f4').ravel())
+    na=me.attributes.new('nail','FLOAT','POINT'); na.data.foreach_set('value',np.ones(len(v),'f4')); me.shade_smooth(); me.materials.append(mat)
+    o=bpy.data.objects.new(host+'-nail',me); sc.collection.objects.link(o); m=o.modifiers.new('t','SOLIDIFY'); m.thickness=3; m.offset=0; HI.append(o.name)
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene
 mat=bpy.data.materials.new('skin'); mat.use_nodes=True; nt=mat.node_tree; B=next(n for n in nt.nodes if n.type=='BSDF_PRINCIPLED')
 A=nt.nodes.new('ShaderNodeAttribute'); A.attribute_name='skin'; nt.links.new(A.outputs['Color'],B.inputs['Base Color'])
@@ -219,7 +233,9 @@ pinky=[(-300,1040,-70,176),(-120,985,-50,168),(40,930,-30,142),(170,882,-20,114)
 o_pinky=build('pinky',[(pinky,.92),([(-300,900,-60,130),(-60,860,-50,110),(90,850,-40,88)],.8)],k=40,tips=[((590,860,20),95),((372,860,60),45)],creases=[
  ([(214,775),(200,830),(188,890),(176,955)],7,10),([(228,775),(222,830),(212,890)],3,3.5),([(66,780),(54,850),(46,930)],8,9),([(362,794),(372,850),(364,925)],3,4),([(378,794),(388,850),(380,925)],2.4,3),([(478,796),(487,850),(480,915)],2.6,3.4)])
 def back(name,y,tipx,z,r,root=-30): return build(name,[([(120,y+root,-120,r),(330,y-10,-150,r),(520,y,-128,r),(tipx-r-52,y,-84,r*.99),(tipx-r*.9,y,-48,r*.90)],.95)],k=20,tips=[((tipx-20,y,-20),90)],creases=[([(tipx-128,y-r),(tipx-120,y),(tipx-127,y+r)],3,3.4)])
-o_index=back('index',384,694,0,58,60); o_middle=back('middle',535,718,0,70); o_ring=back('ring',734,712,0,71)
+o_index=back('index',384,694,0,58,60); o_middle=back('middle',535,708,0,70); o_ring=back('ring',734,704,0,71)
+for host,y,tipx,r in (('index',384,694,58),('middle',535,708,70),('ring',734,704,71)): nail_edge(host,(tipx-r*.9,y,-48),r*.9,(1,0,0),171)
+nail_edge('pinky',(568,857,14),61,(1,0,0),171)
 o_palm=build('palm',[([(-300,440,-120,120),(-60,430,-120,102),(80,425,-125,96),(200,430,-130,90)],.8),([(-300,700,-160,200),(0,680,-170,190),(180,640,-170,170)],.6)],k=60,creases=[([(20,320),(60,360),(110,390)],5,4)])
 thumbR=[(1040,300,60,200),(930,286,70,166),(800,262,84,125),(690,236,92,96),(618,216,76,77),(548,197,52,62)]
 o_thumbR=build('thumbR',[(thumbR,.85)],k=30,tips=[((522,190,40),85)],nail=dict(tip=(548,197,52,62),axis=(-.93,-.25,-.26),roll=37,width=.71,length=.80,gap=8),creases=[

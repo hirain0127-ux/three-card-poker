@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gameHeightFor } from '../src/config/game';
 import { SHARED_FOOTER, SHARED_SETTLE, buttonRow } from '../src/ui/sharedLayout';
+import { SETTLE_PANEL_H } from '../src/ui/settlement';
 import { tableLayout } from '../src/ui/tableLayout';
 
 describe('game height', () => {
@@ -37,8 +38,8 @@ describe('table layout', () => {
     expect(l.prints.pairY + 58 * l.prints.pairScale).toBeLessThan(chipTop);
     expect(l.prints.pairY - 58 * l.prints.pairScale).toBeGreaterThan(l.playerBottom);
     // 結算面板停在所有牌的下方、按鈕上方
-    expect(l.settleY - SHARED_SETTLE.h / 2).toBeCloseTo(l.jpCards.y + jpCardHalf + SHARED_SETTLE.belowCards);
-    expect(l.settleY + SHARED_SETTLE.h / 2).toBeLessThan(buttonTop);
+    expect(l.settleY - SETTLE_PANEL_H / 2).toBeCloseTo(l.jpCards.y + jpCardHalf + SHARED_SETTLE.belowCards);
+    expect(l.settleY + SETTLE_PANEL_H / 2).toBeLessThan(buttonTop);
     expect(l.jpCards.x + 82).toBeLessThanOrEqual(l.pair.x - l.radius + 3);
     expect(l.pair.x + l.radius).toBeLessThan(360 - l.radius);
   });

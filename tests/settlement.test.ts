@@ -60,12 +60,9 @@ describe('settlement summary', () => {
     expect(summary.bets.reduce((sum, { net }) => sum + (net ?? 0), 0)).toBe(summary.total);
   });
 
-  it('lists the bonus hands when they were played, otherwise both hands', () => {
-    const plain = play(DECKS.lose, ['ante']).summary.hands;
-    expect(plain[0]).toMatch(/^玩家/);
-    expect(plain[1]).toMatch(/^莊家　一對/);
-    const bonus = play(DECKS.lose, ['ante', 'sixCard'], { jackpot: true, openJackpot: true }).summary.hands;
-    expect(bonus[0]).toMatch(/^6 Card　一對/);
-    expect(bonus[1]).toMatch(/^JP/);
+  it('leaves the hands to the cards on the table', () => {
+    const { summary } = play(DECKS.lose, ['ante', 'sixCard'], { jackpot: true, openJackpot: true });
+    expect(Object.keys(summary).sort()).toEqual(['bets', 'caption', 'headline', 'total', 'verdict']);
+    expect(JSON.stringify(summary)).not.toMatch(/[♠♥♦♣]|一對|兩對|高牌/);
   });
 });
