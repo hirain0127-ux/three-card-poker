@@ -6,6 +6,7 @@ import {
   SQUEEZE_CATCH_PAUSE_MS,
   SQUEEZE_INDEX_RATIO,
   SQUEEZE_MAX_PEEK_RATIO,
+  SQUEEZE_TILT_DEG,
 } from '../config/game';
 import {
   FlingTracker,
@@ -26,10 +27,9 @@ import { HAND_SPRITES, type HandName } from './hands';
 import { RENDER_SCALE } from './hiDpi';
 import { addButton, addLabel } from './widgets';
 
-/** 牌的位置與傾斜角度照咪牌影片：影片裁切範圍寬 720，剛好等於畫面寬。 */
 const CARD_WIDTH = 472;
 const CARD_HEIGHT = CARD_WIDTH / CARD_ASPECT;
-const CARD_TILT = Phaser.Math.DegToRad(8);
+const CARD_TILT = Phaser.Math.DegToRad(SQUEEZE_TILT_DEG);
 const VIDEO_TOP = 130 + DESIGN_OFFSET_Y;
 const CARD_CENTER = { x: 353, y: 455 + VIDEO_TOP };
 
@@ -44,13 +44,13 @@ const CONFIG: SqueezeConfig = {
   catchPauseMs: SQUEEZE_CATCH_PAUSE_MS,
 };
 
-/** 推第一張的左拇指、捏右上角的右拇指會跟著第一張走，其餘手指當煞車不動。 */
-const MOVING_HANDS: ReadonlySet<HandName> = new Set(['left-thumb', 'right-thumb']);
+/** 捏著第一張的右手整隻跟著走，左手固定，牌從左拇指底下滑過去。 */
+const MOVING_HANDS: ReadonlySet<HandName> = new Set(['right-back', 'right-front']);
 
 /** 從桌上拿起三張牌背、翻到第一張的時間。 */
 const LIFT_MS = 620;
 /** 手從畫面外進出的距離。 */
-const HAND_AWAY = { left: -520, right: 420 };
+const HAND_AWAY = { left: -780, right: 480 };
 const handAway = (name: HandName): number => (name.startsWith('left') ? HAND_AWAY.left : HAND_AWAY.right);
 
 interface SqueezeViewOptions {
@@ -108,8 +108,8 @@ export class SqueezeView {
       this.hands.set(name, image);
       return image;
     };
-    const behind = (['left-back'] as const).map(sprite);
-    const front = (['left-front', 'left-thumb', 'right-thumb'] as const).map(sprite);
+    const behind = (['left-back', 'right-back'] as const).map(sprite);
+    const front = (['left-front', 'right-front'] as const).map(sprite);
     this.hint = addLabel(scene, GAME_WIDTH / 2, 112 + DESIGN_OFFSET_Y, '', 26, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
     this.openAll = addButton(scene, 530, Math.min(1214 + DESIGN_OFFSET_Y, GAME_HEIGHT - 46), 220, 64, '全部打開', () => this.finish(), 'close').container;
     this.root = scene.add
@@ -185,6 +185,10 @@ export class SqueezeView {
     this.dim.setAlpha(progress);
     this.hands.forEach((image, name) => {
       image.setPosition(HAND_SPRITES[name].x + handAway(name) * (1 - progress), HAND_SPRITES[name].y + VIDEO_TOP);
+      if (name.endsWith('back')) {
+        // 牌後那層在牌底下多補了一段，等牌快就位才出現
+        image.setAlpha(Math.max(0, (progress - 0.8) / 0.2));
+      }
     });
   }
 

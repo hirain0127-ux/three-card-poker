@@ -42,7 +42,8 @@ import { fitCamera } from '../ui/hiDpi';
 import { RevealView } from '../ui/revealView';
 import { jackpotShow } from '../ui/jackpotShow';
 import { SETTLE_PANEL_H, settlementSummary, verdictOf, verdictWord } from '../ui/settlement';
-import { SHARED_FOOTER, SHARED_SETTLE, buttonRow } from '../ui/sharedLayout';
+import { footerButtons } from '../ui/footerButtons';
+import { SHARED_FOOTER, SHARED_SETTLE } from '../ui/sharedLayout';
 import { SqueezeView } from '../ui/squeezeView';
 import { ensureTableTextures } from '../ui/tableArt';
 import {
@@ -417,12 +418,18 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** 只顯示這幾顆，並整組置中。 */
-  private showButtons(row: readonly ButtonHandle[]): void {
-    const all = [this.clearButton, this.startButton, this.rebetButton, this.foldButton, this.playButton, this.nextButton];
-    all.forEach((button) => button.setVisible(row.includes(button)));
-    buttonRow(row.length).forEach((x, index) => {
-      row[index]!.setPosition(x, GAME_HEIGHT - SHARED_FOOTER.buttons.fromBottom);
-    });
+  private showButtons(phase: Parameters<typeof footerButtons>[0] | null): void {
+    const all = {
+      clear: this.clearButton,
+      start: this.startButton,
+      rebet: this.rebetButton,
+      fold: this.foldButton,
+      play: this.playButton,
+      next: this.nextButton,
+    };
+    const row = phase ? footerButtons(phase) : [];
+    Object.values(all).forEach((button) => button.setVisible(row.some(({ name }) => all[name] === button)));
+    row.forEach(({ name, x }) => all[name].setPosition(x, GAME_HEIGHT - SHARED_FOOTER.buttons.fromBottom));
   }
 
   private buildPayoutOverlay(): void {
@@ -695,11 +702,11 @@ export class GameScene extends Phaser.Scene {
     const canAct = this.cardsRevealed && !holdingDeal && !snap.jackpotPending && !this.revealing;
     this.rebetButton.setEnabled(Boolean(snap.lastBets) && (betting || settled));
     if (betting) {
-      this.showButtons([this.clearButton, this.startButton, this.rebetButton]);
+      this.showButtons('betting');
     } else if (!canAct) {
-      this.showButtons([]);
+      this.showButtons(null);
     } else {
-      this.showButtons(decision ? [this.foldButton, this.playButton] : settled ? [this.nextButton, this.rebetButton] : []);
+      this.showButtons(decision ? 'decision' : settled ? 'settled' : null);
     }
 
     // 棄牌又押了 JP 時，先看完五張牌再結算

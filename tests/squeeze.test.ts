@@ -3,6 +3,7 @@ import {
   SQUEEZE_INDEX_RATIO,
   SQUEEZE_MAX_PEEK_RATIO,
   SQUEEZE_EDGE_INSET,
+  SQUEEZE_TILT_DEG,
 } from '../src/config/game';
 import {
   DEFAULT_SQUEEZE_CONFIG,
@@ -52,8 +53,8 @@ describe('squeeze settings', () => {
   });
 });
 
-/** 牌組的傾斜角度，跟咪牌畫面相同。 */
-const TILT = (8 * Math.PI) / 180;
+/** 牌組的傾斜角度，跟咪牌畫面用同一個數值。 */
+const TILT = (SQUEEZE_TILT_DEG * Math.PI) / 180;
 
 /** 照遊戲的設定，第二張是指定點數。 */
 const configFor = (rank: Rank): SqueezeConfig => ({ ...DEFAULT_SQUEEZE_CONFIG, catchRatio: catchRatioFor(rank) });

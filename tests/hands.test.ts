@@ -11,10 +11,11 @@ describe('squeeze hands', () => {
   });
 
   it('runs the hands past the screen edges so no cut end shows while pulling', () => {
-    // 右手跟著第一張往右走，左邊的圖層則不動或往右走
-    expect(HAND_SPRITES['right-thumb'].x + HAND_SPRITES['right-thumb'].width).toBeGreaterThan(720);
-    for (const name of ['left-back', 'left-front', 'left-thumb'] as const) {
-      expect(HAND_SPRITES[name].x).toBeLessThanOrEqual(-200);
+    // 右手切在影片右緣，只會往右走
+    for (const name of ['right-back', 'right-front'] as const) {
+      expect(HAND_SPRITES[name].x + HAND_SPRITES[name].width).toBeGreaterThan(720);
     }
+    // 手腕切在影片下緣，最高的手機畫面（1600，牌組往下移 290）也要蓋到底
+    expect(HAND_SPRITES['left-front'].y + HAND_SPRITES['left-front'].height + 290).toBeGreaterThanOrEqual(1600);
   });
 });

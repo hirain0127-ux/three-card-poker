@@ -74,8 +74,30 @@ export const SQUEEZE_FLING_WINDOW_MS = 100;
 /** 完整露出左上角數字和小花色所需的牌寬比例。 */
 export const SQUEEZE_INDEX_RATIO = 0.14;
 
-/** 第二張的數字開到幾成就「卡一點」，接著可以咪第三張。 */
-export const SQUEEZE_CATCH_PORTION = 0.76;
+/** 咪牌時牌的傾斜角度（度），照真手那支影片，跟 tools/cut_video_hands.py 的 TILT 一致。 */
+export const SQUEEZE_TILT_DEG = -12.7;
+
+/**
+ * 第一張的牌邊拉到第二張數字的幾成就「卡一點」，接著可以咪第三張。
+ * 牌往左傾，水平拉開時第一張在牌面上會略低一點，數字頂端會從它的圓角旁多露出一些，
+ * 所以依每個字頂端的寬度各自收回來，連圓角旁一起算，看得到的都是數字寬度的約 3/4。
+ * 改了 SQUEEZE_TILT_DEG 要重算，tests/squeeze.test.ts 會檢查。
+ */
+export const SQUEEZE_CATCH_PORTIONS = {
+  2: 0.722,
+  3: 0.703,
+  4: 0.697,
+  5: 0.699,
+  6: 0.716,
+  7: 0.698,
+  8: 0.722,
+  9: 0.725,
+  10: 0.695,
+  11: 0.703,
+  12: 0.723,
+  13: 0.718,
+  14: 0.76,
+} as const;
 
 /** 牌緣外圍透明的一圈（牌寬比例），看得到的牌邊比圖片邊緣往內這麼多。 */
 export const SQUEEZE_EDGE_INSET = 1.5 / 750;

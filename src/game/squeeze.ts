@@ -1,6 +1,6 @@
 import {
   SQUEEZE_CATCH_PAUSE_MS,
-  SQUEEZE_CATCH_PORTION,
+  SQUEEZE_CATCH_PORTIONS,
   SQUEEZE_EDGE_INSET,
   SQUEEZE_FLING_MIN_DISTANCE,
   SQUEEZE_FLING_VELOCITY,
@@ -42,7 +42,7 @@ export interface SqueezeState {
 /** 第一張往右拉到第二張的數字露出 3/4 的位置。每個字的寬度不同，直接用牌面實際畫的範圍算。 */
 export function catchRatioFor(secondRank: Rank): number {
   const { left, right } = indexNumberBox(secondRank);
-  return (left + (right - left) * SQUEEZE_CATCH_PORTION) / FACE_WIDTH - SQUEEZE_EDGE_INSET;
+  return (left + (right - left) * SQUEEZE_CATCH_PORTIONS[secondRank]) / FACE_WIDTH - SQUEEZE_EDGE_INSET;
 }
 
 export const DEFAULT_SQUEEZE_CONFIG: SqueezeConfig = {
