@@ -16,7 +16,7 @@ export interface SettlementBet {
 
 export interface SettlementSummary {
   verdict: Verdict;
-  /** 正中間的大字，例如「贏 +1,200」。 */
+  /** 面板上的大字，例如「贏 +1,200」。 */
   headline: string;
   caption: string;
   total: number;

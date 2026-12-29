@@ -37,9 +37,12 @@ describe('table layout', () => {
     expect(l.prints.anteBonusY + 40).toBeLessThan(buttonTop);
     expect(l.prints.pairY + 58 * l.prints.pairScale).toBeLessThan(chipTop);
     expect(l.prints.pairY - 58 * l.prints.pairScale).toBeGreaterThan(l.playerBottom);
-    // 結算面板停在所有牌的下方、按鈕上方
+    // 結算面板在所有牌的下方、按鈕上方，彈出時多衝的那一點也碰不到
     expect(l.settleY - SETTLE_PANEL_H / 2).toBeCloseTo(l.jpCards.y + jpCardHalf + SHARED_SETTLE.belowCards);
     expect(l.settleY + SETTLE_PANEL_H / 2).toBeLessThan(buttonTop);
+    const popHalf = (SETTLE_PANEL_H / 2) * 1.04;
+    expect(l.settleY - popHalf).toBeGreaterThan(Math.max(l.playerBottom, l.jpCards.y + jpCardHalf));
+    expect(l.settleY + popHalf).toBeLessThan(buttonTop);
     expect(l.jpCards.x + 82).toBeLessThanOrEqual(l.pair.x - l.radius + 3);
     expect(l.pair.x + l.radius).toBeLessThan(360 - l.radius);
   });
@@ -59,6 +62,19 @@ describe('table layout', () => {
     const l = tableLayout(height);
     expect([l.cardHeight, l.dealerY, l.playerY, l.playerBottom, l.jpCards.x, l.jpCards.y]).toEqual([card, dealer, player, bottom, 98, jp]);
     expect(l.jpCards.scale).toBeCloseTo(jpScale, 3);
+  });
+});
+
+describe('settlement panel shared with the other table', () => {
+  it('holds the enlarged result and total inside the panel, apart from each other', () => {
+    const { pop, verdict, caption, holdMs } = SHARED_SETTLE;
+    expect(holdMs).toBe(1200);
+    const verdictY = SETTLE_PANEL_H * pop.verdictY;
+    const captionY = SETTLE_PANEL_H * pop.captionY;
+    const verdictHalf = (verdict.fontSize * pop.scale) / 2;
+    expect(verdictY - verdictHalf).toBeGreaterThan(0);
+    expect(verdictY + verdictHalf).toBeLessThan(captionY - caption.fontSize / 2);
+    expect(captionY + caption.fontSize / 2).toBeLessThan(SETTLE_PANEL_H);
   });
 });
 

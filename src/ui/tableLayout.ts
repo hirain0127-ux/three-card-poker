@@ -71,7 +71,7 @@ export function tableLayout(height: number) {
       pairY: chipsTop - 10 - 58 * pairScale,
       pairScale,
     },
-    /** 結算面板停下來時的中心，在最下面那排牌（JP）的下方。 */
+    /** 結算面板的中心，從彈出到定位都不變，在最下面那排牌（JP）的下方。 */
     settleY: jpBottom + SHARED_SETTLE.belowCards + SETTLE_PANEL_H / 2,
   };
 }

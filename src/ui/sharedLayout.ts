@@ -21,7 +21,10 @@ export const SHARED_FOOTER = {
   buttons: { fromBottom: 60, w: 184, h: 64, gap: 14, fontSize: 24 },
 } as const;
 
-/** 結算：先在畫面正中間彈出大字，停一下再移到牌的下方，牌與籌碼都看得到。 */
+/**
+ * 結算：面板直接在最下面那排牌的下方彈出，先只有放大的輸贏與總額，停一下再縮回上緣、列出各注。
+ * 位置從頭到尾不變，彈出與停留時也不會蓋到牌。
+ */
 export const SHARED_SETTLE = {
   w: 632,
   h: 300,
@@ -30,7 +33,7 @@ export const SHARED_SETTLE = {
   fillAlpha: 0.95,
   stroke: 0xd4b15a,
   strokeWidth: 3,
-  /** 停下來時，上緣距離最下面那排牌的底邊。 */
+  /** 上緣距離最下面那排牌的底邊。 */
   belowCards: 28,
   verdict: { y: 52, fontSize: 60 },
   caption: { y: 101, fontSize: 20 },
@@ -39,7 +42,9 @@ export const SHARED_SETTLE = {
   bets: { labelY: 141, wordY: 170, amountY: 200, labelSize: 20, wordSize: 26, amountSize: 22, pad: 10 },
   hands: { y: [244, 276], fontSize: 21 },
   colors: { win: '#ffe082', lose: '#ff9c8f', push: '#f7f3e8', label: '#f4e4b3', muted: '#8fa89b' },
-  /** 正中間彈出、停留、移到定位的時間（毫秒）。點一下面板可跳過停留。 */
+  /** 停留時的大字：倍率（太長就縮到左右各留 margin），以及大字與「本局合計」在面板高度的比例位置。 */
+  pop: { scale: 1.4, margin: 24, verdictY: 0.42, captionY: 0.74 },
+  /** 彈出、停留、大字縮回並淡入各注的時間（毫秒）。點一下面板可跳過停留。 */
   popMs: 220,
   holdMs: 1200,
   settleMs: 320,

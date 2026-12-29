@@ -767,7 +767,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private startJackpotReveal(): void {
-    // 等主注的結果在中間停完、移開後才開 JP
+    // 等主注的結果停完、各注列出來後才開 JP
     const { popMs, holdMs, settleMs } = SHARED_SETTLE;
     this.floatCards('jackpot', popMs + holdMs + settleMs + 200, () => {
       this.session.revealJackpot();
@@ -822,8 +822,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * 結算面板：先在畫面正中間彈出「贏／輸／和」與金額，停一下再移到牌下方，
-   * 莊家、玩家與 JP 的牌都不會被擋住。點一下面板可跳過停留。
+   * 結算面板：直接在最下面那排牌的下方彈出放大的「贏／輸／和」與金額，停一下大字縮回上緣、列出各注。
+   * 從頭到尾不離開這個位置，莊家、玩家與 JP 的牌都不會被擋住。點一下面板可跳過停留。
    */
   private renderSettlePanel(settled: boolean): void {
     const snap = this.session.snapshot();
@@ -834,7 +834,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.settleKey = key;
     if (this.settlePanel) {
-      this.tweens.killTweensOf(this.settlePanel);
+      this.tweens.killTweensOf([this.settlePanel, ...this.settlePanel.list]);
       this.settlePanel.destroy(true);
       this.settlePanel = undefined;
     }
@@ -854,19 +854,18 @@ export class GameScene extends Phaser.Scene {
     const panel = this.add.graphics();
     panel.fillStyle(style.fill, style.fillAlpha).fillRoundedRect(left, top, style.w, height, style.radius);
     panel.lineStyle(style.strokeWidth, style.stroke, 0.95).strokeRoundedRect(left, top, style.w, height, style.radius);
-    panel.lineStyle(1, style.stroke, 0.45);
-    panel.lineBetween(left + 16, top + style.rules[0], -left - 16, top + style.rules[0]);
+    const rule = this.add.graphics();
+    rule.lineStyle(1, style.stroke, 0.45).lineBetween(left + 16, top + style.rules[0], -left - 16, top + style.rules[0]);
     const inner = style.w - 32;
-    const parts: Phaser.GameObjects.GameObject[] = [
-      panel,
-      text(0, style.verdict.y, summary.headline, style.verdict.fontSize, colors[summary.verdict], inner).setFontStyle('bold'),
-      text(0, style.caption.y, summary.caption, style.caption.fontSize, colors.label, inner),
-    ];
+    const verdict = text(0, style.verdict.y, summary.headline, style.verdict.fontSize, colors[summary.verdict], inner).setFontStyle('bold');
+    const caption = text(0, style.caption.y, summary.caption, style.caption.fontSize, colors.label, inner);
+    // 停留時先藏起來的明細
+    const details: Array<Phaser.GameObjects.Graphics | Phaser.GameObjects.Text> = [rule];
     const column = (style.w - bets.pad * 2) / summary.bets.length;
     summary.bets.forEach(({ label, net, note }, index) => {
       const x = left + bets.pad + column * (index + 0.5);
       const add = (y: number, value: string, size: number, color: string) =>
-        parts.push(text(x, y, value, size, color, column - 6));
+        details.push(text(x, y, value, size, color, column - 6));
       add(bets.labelY, label, bets.labelSize, colors.label);
       if (net === null) {
         add((bets.wordY + bets.amountY) / 2, note, bets.labelSize, colors.muted);
@@ -877,24 +876,30 @@ export class GameScene extends Phaser.Scene {
       add(bets.amountY, signedAmount(net), bets.amountSize, color);
     });
 
-    const layer = this.add.container(360, GAME_HEIGHT / 2, parts).setDepth(8);
+    const layer = this.add.container(360, LAYOUT.settleY, [panel, verdict, caption, ...details]).setDepth(8);
     this.settlePanel = layer;
-    const settle = (delay: number): void => {
+    const { pop } = style;
+    verdict.setY(top + height * pop.verdictY).setScale(Math.min(pop.scale, (style.w - pop.margin * 2) / verdict.width));
+    caption.setY(top + height * pop.captionY);
+    details.forEach((part) => part.setAlpha(0));
+    let done = false;
+    const settle = (): void => {
+      if (done || this.settlePanel !== layer) {
+        return;
+      }
+      done = true;
       this.tweens.killTweensOf(layer);
       layer.setScale(1).setAlpha(1);
-      this.tweens.add({ targets: layer, y: LAYOUT.settleY, delay, duration: style.settleMs, ease: 'Cubic.easeInOut' });
+      const move = { duration: style.settleMs, ease: 'Cubic.easeInOut' };
+      this.tweens.add({ targets: verdict, y: top + style.verdict.y, scale: Math.min(1, inner / verdict.width), ...move });
+      this.tweens.add({ targets: caption, y: top + style.caption.y, ...move });
+      this.tweens.add({ targets: details, alpha: 1, ...move });
     };
     panel.setInteractive(new Phaser.Geom.Rectangle(left, top, style.w, height), Phaser.Geom.Rectangle.Contains);
-    panel.once('pointerup', () => settle(0));
+    panel.once('pointerup', settle);
     layer.setScale(0.7).setAlpha(0);
-    this.tweens.add({
-      targets: layer,
-      scale: 1,
-      alpha: 1,
-      duration: style.popMs,
-      ease: 'Back.easeOut',
-      onComplete: () => settle(style.holdMs),
-    });
+    this.tweens.add({ targets: layer, scale: 1, alpha: 1, duration: style.popMs, ease: 'Back.easeOut' });
+    this.time.delayedCall(style.popMs + style.holdMs, settle);
   }
 
   private animateDeal(): void {
