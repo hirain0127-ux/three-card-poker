@@ -3,7 +3,7 @@ import { cardBackPalette, cardBackTextureKey, CARD_BACK_WHITE, type CardBackColo
 import { RANKS, SUITS, type Card, type Rank, type Suit } from '../rules/cards';
 import { LAYOUT } from './tableLayout';
 import { drawBackPattern } from './cardArt/back';
-import { FACE_HEIGHT, FACE_WIDTH, drawFace, loadCardFaces } from './cardArt/cardFaces';
+import { EDGE_INSET, FACE_HEIGHT, FACE_WIDTH, drawFace, loadCardFaces } from './cardArt/cardFaces';
 import { PAPER, type Ctx } from './cardArt/pen';
 
 /** 標準撲克牌寬:高 = 2.5:3.5。牌面一律以 750×1050 座標排版，再依用途輸出。 */
@@ -106,7 +106,13 @@ function drawCard(paint: (ctx: Ctx) => void): HTMLCanvasElement {
   }
   ctx.scale(CARD_TEX_WIDTH / CARD_UNITS_WIDTH, CARD_TEX_HEIGHT / CARD_UNITS_HEIGHT);
   const outline = new Path2D();
-  outline.roundRect(1.5, 1.5, CARD_UNITS_WIDTH - 3, CARD_UNITS_HEIGHT - 3, CORNER_RADIUS);
+  outline.roundRect(
+    EDGE_INSET,
+    EDGE_INSET,
+    CARD_UNITS_WIDTH - EDGE_INSET * 2,
+    CARD_UNITS_HEIGHT - EDGE_INSET * 2,
+    CORNER_RADIUS,
+  );
   ctx.save();
   ctx.clip(outline);
   paint(ctx);

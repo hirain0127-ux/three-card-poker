@@ -17,8 +17,10 @@ import {
 } from '../config/payouts';
 import { readBankroll, writeBankroll } from '../game/bankroll';
 import { ThreeCardPokerSession } from '../game/session';
+import { AutoSqueeze } from '../game/autoSqueeze';
 import { cardBackTextureKey } from '../game/cardBack';
 import { jackpotSensorLook } from '../game/jackpotSensor';
+import { nextReveal } from '../game/reveal';
 import { readRevealMode, writeRevealMode, type RevealMode } from '../game/squeezeSettings';
 import { subscribeJackpot } from '../jackpot/sharedJackpot';
 import { type Card } from '../rules/cards';
@@ -120,6 +122,13 @@ export class GameScene extends Phaser.Scene {
   private cardsRevealed = true;
   private revealModeButton!: ButtonHandle;
   private squeeze?: SqueezeView;
+  private readonly autoSqueeze = new AutoSqueeze({
+    delay: (ms, run) => this.time.delayedCall(ms, run),
+    openSqueeze: () => this.squeeze?.open(this.session.snapshot().playerCards),
+    showCards: () => {
+      this.cardsRevealed = true;
+    },
+  });
   private reveal?: RevealView;
 
   constructor() {
@@ -265,6 +274,8 @@ export class GameScene extends Phaser.Scene {
       this.revealMode = this.revealMode === 'squeeze' ? 'direct' : 'squeeze';
       writeRevealMode(this.revealMode);
       this.revealModeButton.setLabel(this.revealMode === 'squeeze' ? '咪牌' : '直接開牌');
+      this.autoSqueeze.modeChanged(this.revealMode);
+      this.refresh();
     }, 'hud');
     this.revealModeButton.setLabel(this.revealMode === 'squeeze' ? '咪牌' : '直接開牌');
   }
@@ -593,6 +604,7 @@ export class GameScene extends Phaser.Scene {
     const snap = this.session.snapshot();
     if (snap.phase === 'betting') {
       this.cardsRevealed = true;
+      this.autoSqueeze.cancel();
       this.squeeze?.hide();
       this.reveal?.hide();
       this.inspectOverlay?.setVisible(false);
@@ -734,12 +746,37 @@ export class GameScene extends Phaser.Scene {
       this.lastPhase = snap.phase;
     }
     if (snap.phase === 'settled' && this.cardsRevealed && !holdingDeal && !this.revealing) {
-      if (!this.dealerRevealed) {
+      const step = nextReveal({
+        folded: snap.settlement?.folded ?? false,
+        dealerRevealed: this.dealerRevealed,
+        jackpotPending: snap.jackpotPending,
+      });
+      if (step === 'all-at-once') {
+        this.revealAllAtOnce();
+      } else if (step === 'dealer') {
         this.startDealerReveal(justDealt ? 900 : 250);
-      } else if (snap.jackpotPending) {
+      } else if (step === 'jackpot') {
         this.startJackpotReveal();
       }
     }
+  }
+
+  /** 棄牌：不用浮起來逐張翻，莊家與 JP 的牌在原位一起翻開並結算。 */
+  private revealAllAtOnce(): void {
+    this.dealerRevealed = true;
+    if (this.session.snapshot().jackpotPending) {
+      this.session.revealJackpot();
+    }
+    this.jpRevealed = true;
+    this.refresh();
+    [this.dealerCardsLayer, this.communityLayer].forEach((layer) => {
+      (layer.list as Phaser.GameObjects.Container[]).forEach((card) => {
+        const { scaleX } = card;
+        card.scaleX = 0;
+        this.tweens.add({ targets: card, scaleX, duration: 200, ease: 'Sine.easeOut' });
+      });
+    });
+    this.animatePayout();
   }
 
   private startDealerReveal(delay: number): void {
@@ -1003,16 +1040,11 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** 發牌後到咪牌之前，三張疊在一起；會自動拿起來，不能點。 */
   private renderStackedPlayerCards(cards: readonly Card[]): void {
     this.playerCardsLayer.removeAll(true);
-    const top = cards[0];
-    const stack = this.createCard(0, 0, top, true);
-    stack.list.forEach((child) => {
-      const image = child as Phaser.GameObjects.Image;
-      image.off('pointerdown');
-      image.setInteractive({ useHandCursor: true });
-      image.on('pointerdown', () => this.openSqueeze(cards));
-    });
+    const stack = this.createCard(0, 0, cards[0]!, true);
+    stack.list.forEach((child) => child.disableInteractive());
     this.playerCardsLayer.add(stack);
   }
 
@@ -1021,23 +1053,8 @@ export class GameScene extends Phaser.Scene {
       this.cardsRevealed = true;
       return;
     }
-    if (this.revealMode === 'direct') {
-      this.cardsRevealed = true;
-      return;
-    }
     this.cardsRevealed = false;
-    this.messageText.setText('發牌完成，開始咪牌。');
-    this.time.delayedCall(640, () => {
-      if (this.revealMode === 'squeeze' && !this.cardsRevealed) {
-        this.openSqueeze(cards);
-      }
-    });
-  }
-
-  private openSqueeze(cards: readonly Card[]): void {
-    if (this.revealMode === 'squeeze') {
-      this.squeeze?.open(cards);
-    }
+    this.autoSqueeze.dealt(this.revealMode);
   }
 
   private createCard(x: number, y: number, card: Card, faceUp: boolean): Phaser.GameObjects.Container {
@@ -1046,10 +1063,6 @@ export class GameScene extends Phaser.Scene {
     if (faceUp) {
       image.setInteractive({ useHandCursor: true });
       image.on('pointerdown', () => {
-        if (!this.cardsRevealed && this.revealMode === 'squeeze') {
-          this.openSqueeze(this.session.snapshot().playerCards);
-          return;
-        }
         this.inspectImage.setTexture(ensureLargeCardTexture(this, card));
         this.inspectImage.setDisplaySize(460, 644);
         this.inspectOverlay.setVisible(true);

@@ -75,19 +75,17 @@ export const SQUEEZE_FLING_WINDOW_MS = 100;
 export const SQUEEZE_INDEX_RATIO = 0.158;
 
 /** 第二張的數字開到幾成就「卡一點」，接著可以咪第三張。 */
-export const SQUEEZE_CATCH_PORTION = 0.74;
+export const SQUEEZE_CATCH_PORTION = 0.76;
 
-/** 手指拉多遠會卡住，以牌寬比例表示。 */
-export const SQUEEZE_CATCH_RATIO = 0.098;
+/** 牌緣外圍透明的一圈（牌寬比例），看得到的牌邊比圖片邊緣往內這麼多。 */
+export const SQUEEZE_EDGE_INSET = 1.5 / 750;
 
-/** 角標數字的上緣與字高，以牌高比例表示；要跟牌面實際畫的位置一致，測試會核對。 */
-export const SQUEEZE_GLYPH_TOP = 35 / 1050;
-export const SQUEEZE_GLYPH_HEIGHT = 97.2 / 1050;
-/** Q 的尾巴比其他點數低，字高要另外算。 */
-export const SQUEEZE_QUEEN_GLYPH_HEIGHT = 106.92 / 1050;
-
-/** 卡住時第一張往右的位移（牌寬比例）。要很小：第一張有圓角，往右太多會多露出較寬的 10。 */
-export const SQUEEZE_CATCH_SIDE_RATIO = 0.004;
+/** 角標數字的左右邊緣，以牌寬比例表示；要跟牌面實際畫的位置一致，測試會核對。 */
+export const SQUEEZE_NUMBER_EDGES = {
+  usual: { left: 37.56 / 750, right: 76.44 / 750 },
+  ace: { left: 34.64 / 750, right: 79.36 / 750 },
+  ten: { left: 18.12 / 750, right: 86.16 / 750 },
+};
 
 /** 第三張左側最多露出的牌寬比例，中間的大花色仍被上一張擋住。 */
 export const SQUEEZE_MAX_PEEK_RATIO = 0.16;

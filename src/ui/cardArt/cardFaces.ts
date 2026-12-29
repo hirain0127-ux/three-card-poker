@@ -9,6 +9,8 @@ import { CARD_BLACK, CARD_RED, GOLD, NAVY, PAPER, type Ctx } from './pen';
 /** 牌面座標。寬高比就是 2.5:3.5。 */
 export const FACE_WIDTH = 750;
 export const FACE_HEIGHT = 1050;
+/** 牌緣畫在圖內多少，外圍這一圈是透明的。 */
+export const EDGE_INSET = 1.5;
 
 /** 原始 SVG 的尺寸，比例是 2:3，所以要等比縮放再置入，不能直接拉滿。 */
 export const SOURCE_WIDTH = 360;
@@ -43,10 +45,14 @@ interface Box {
   bottom: number;
 }
 
-/** 左上角數字在牌面上的範圍。10 有兩個字，比較寬。 */
+/** 原圖中數字的左右邊緣。10 有兩個字，A 也略寬。 */
+const SOURCE_NUMBER_X = { usual: [20, 40], ace: [18.5, 41.5], ten: [10, 45] } as const;
+
+/** 左上角數字在牌面上的範圍。 */
 export function indexNumberBox(rank: Rank): Box {
-  const half = (rank === 10 ? 20 : 11.5) * INDEX_SCALE;
-  return { left: INDEX_X - half, right: INDEX_X + half, top: INDEX_TOP, bottom: INDEX_TOP + glyphHeight(rank) };
+  const [from, to] = SOURCE_NUMBER_X[rank === 14 ? 'ace' : rank === 10 ? 'ten' : 'usual'];
+  const x = (value: number) => INDEX_X + (value - SOURCE_INDEX_X) * INDEX_SCALE;
+  return { left: x(from), right: x(to), top: INDEX_TOP, bottom: INDEX_TOP + glyphHeight(rank) };
 }
 
 /** 數字下方小花色在牌面上的範圍。 */
@@ -55,6 +61,9 @@ export function indexSuitBox(): Box {
   const half = SOURCE_SUIT.half * INDEX_SCALE;
   return { left: INDEX_X - half, right: INDEX_X + half, top: y(SOURCE_SUIT.top), bottom: y(SOURCE_SUIT.bottom) };
 }
+
+/** 咪牌時蓋住角標小花色的範圍：避開上方的數字、牌邊與人物框。 */
+export const INDEX_SUIT_COVER: Box = { left: 6, right: 110, top: 146, bottom: 248 };
 
 /** 牌中央花色或人物框最高、最左會到哪裡；咪牌時不能從這裡露餡。 */
 export const BODY_TOP = FACE_HEIGHT / 2 + (SOURCE_FRAME.top - SOURCE_HEIGHT / 2) * BODY_SCALE;

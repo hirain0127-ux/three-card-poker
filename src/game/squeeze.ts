@@ -1,22 +1,19 @@
 import {
   SQUEEZE_CATCH_PAUSE_MS,
   SQUEEZE_CATCH_PORTION,
-  SQUEEZE_CATCH_RATIO,
-  SQUEEZE_CATCH_SIDE_RATIO,
+  SQUEEZE_EDGE_INSET,
   SQUEEZE_FLING_MIN_DISTANCE,
   SQUEEZE_FLING_VELOCITY,
   SQUEEZE_FLING_WINDOW_MS,
-  SQUEEZE_GLYPH_HEIGHT,
-  SQUEEZE_GLYPH_TOP,
   SQUEEZE_INDEX_RATIO,
   SQUEEZE_MAX_PEEK_RATIO,
-  SQUEEZE_QUEEN_GLYPH_HEIGHT,
+  SQUEEZE_NUMBER_EDGES,
 } from '../config/game';
 import type { Rank } from '../rules/cards';
 
 /**
  * first：只有第一張在動，露出第二張。
- * catch：第二張只露出數字的上面約 3/4，花色還看不到，短暫卡住。
+ * catch：第二張只露出數字的左邊約 3/4，花色還看不到，短暫卡住。
  * second：第二張跟著動，露出第三張；第二張的數字同時慢慢開到完整。
  * done：咪牌結束。
  */
@@ -24,9 +21,8 @@ export type SqueezeStage = 'first' | 'catch' | 'second' | 'done';
 
 export interface SqueezeConfig {
   cardWidth: number;
+  /** 第一張往右拉多遠會卡住（牌寬比例），依第二張的點數而定，見 catchRatioFor。 */
   catchRatio: number;
-  /** 卡住時第一張往下讓出的牌高比例，依第二張的點數而定，見 catchDropRatio。 */
-  catchDropRatio: number;
   /** 第二張最後露出的牌寬比例，數字完整可見。 */
   indexRatio: number;
   maxPeekRatio: number;
@@ -34,7 +30,7 @@ export interface SqueezeConfig {
 }
 
 export interface SqueezeState {
-  /** 手指拉動的距離。第一張實際畫在哪裡由 topCardOffset 決定。 */
+  /** 第一張離開原位的距離。 */
   card1X: number;
   /** 第二張離開原位的距離。第三張永遠不動。 */
   card2X: number;
@@ -43,19 +39,16 @@ export interface SqueezeState {
   catchTriggered: boolean;
 }
 
-/**
- * 卡住時第一張往下讓出多少（牌高比例）。花色就在數字正下方，
- * 只往右拉會兩個一起露出，所以先讓出上緣，才能只看到數字的上面約 3/4。
- */
-export function catchDropRatio(secondRank: Rank): number {
-  const height = secondRank === 12 ? SQUEEZE_QUEEN_GLYPH_HEIGHT : SQUEEZE_GLYPH_HEIGHT;
-  return SQUEEZE_GLYPH_TOP + height * SQUEEZE_CATCH_PORTION;
+/** 第一張往右拉到第二張的數字露出 3/4 的位置。10 比較寬，A 也略寬，各自計算。 */
+export function catchRatioFor(secondRank: Rank): number {
+  const { usual, ace, ten } = SQUEEZE_NUMBER_EDGES;
+  const { left, right } = secondRank === 14 ? ace : secondRank === 10 ? ten : usual;
+  return left + (right - left) * SQUEEZE_CATCH_PORTION - SQUEEZE_EDGE_INSET;
 }
 
 export const DEFAULT_SQUEEZE_CONFIG: SqueezeConfig = {
   cardWidth: 450,
-  catchRatio: SQUEEZE_CATCH_RATIO,
-  catchDropRatio: catchDropRatio(14),
+  catchRatio: catchRatioFor(14),
   indexRatio: SQUEEZE_INDEX_RATIO,
   maxPeekRatio: SQUEEZE_MAX_PEEK_RATIO,
   catchPauseMs: SQUEEZE_CATCH_PAUSE_MS,
@@ -65,28 +58,29 @@ export function createSqueezeState(): SqueezeState {
   return { card1X: 0, card2X: 0, stage: 'first', catchStartedAt: null, catchTriggered: false };
 }
 
-/** 牌高與牌寬的比例。 */
-const CARD_HEIGHT_RATIO = 3.5 / 2.5;
+/**
+ * 牌往右 distance 時，在傾斜的牌組座標裡的位移。
+ * 牌組整個斜放，沿牌身移動會往下滑；這裡抵銷掉，讓牌在螢幕上只左右移動。
+ */
+export function levelOffset(distance: number, tilt: number): { x: number; y: number } {
+  return { x: distance, y: distance === 0 ? 0 : -distance * Math.tan(tilt) };
+}
 
 /**
- * 第一張相對於原位的位移，沿著牌身的橫向與縱向。
- * 卡住之前往下讓出第二張數字的上緣；卡住之後往右推並慢慢回到原本高度，拉到底時三張排成階梯。
+ * 第二張角落的小花色要遮多少（1 全遮，0 不遮）。
+ * 花色就在數字正下方，純往右拉一定會一起露出，所以卡點之前先留白，再往右拉才顯現。
  */
-export function topCardOffset(
-  state: SqueezeState,
-  config: SqueezeConfig = DEFAULT_SQUEEZE_CONFIG,
-): { x: number; y: number } {
+export function suitCover(state: SqueezeState, config: SqueezeConfig = DEFAULT_SQUEEZE_CONFIG): number {
   const catchAt = config.cardWidth * config.catchRatio;
   const furthest = config.cardWidth * (config.indexRatio + config.maxPeekRatio);
-  const side = config.cardWidth * SQUEEZE_CATCH_SIDE_RATIO;
-  const drop = config.cardWidth * CARD_HEIGHT_RATIO * config.catchDropRatio;
-  if (state.card1X <= catchAt) {
-    const progress = state.card1X / catchAt;
-    return { x: side * progress, y: drop * progress };
-  }
-  const progress = Math.min(1, (state.card1X - catchAt) / (furthest - catchAt));
-  return { x: side + (furthest - side) * progress, y: drop * (1 - progress ** 2) };
+  const opened = (state.card1X - catchAt) / (furthest - catchAt);
+  return Math.min(1, Math.max(0, (SUIT_SHOWN_AT - opened) / (SUIT_SHOWN_AT - SUIT_SHOWS_FROM)));
 }
+
+/** 卡點之後再拉這個比例，花色才開始顯現；手指在卡點附近多滑一點不會露出來。 */
+const SUIT_SHOWS_FROM = 0.15;
+/** 再拉到這個比例，花色完全顯現，這時第一張剛好讓出整個花色。 */
+const SUIT_SHOWN_AT = 0.4;
 
 /** 第二、三張目前拉開的距離。 */
 export function peekWidth(state: SqueezeState): { second: number; third: number } {
