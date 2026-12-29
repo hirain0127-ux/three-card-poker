@@ -237,7 +237,7 @@ export class GameScene extends Phaser.Scene {
       6,
       'right',
     );
-    addArcPrint(this, 'DEALER PLAYS WITH QUEEN HIGH OR BETTER', 360, 318, 88, 28, 152);
+    addArcPrint(this, 'DEALER PLAYS WITH QUEEN HIGH OR BETTER', 360, 372, 300);
   }
 
   private buildHud(): void {
@@ -267,7 +267,7 @@ export class GameScene extends Phaser.Scene {
   private buildCards(): void {
     addCasinoLabel(this, 360, 224, '莊家 DEALER', 14, '#f4efe4');
     this.dealerCardsLayer = this.add.container(360, 292);
-    this.dealerHandText = addLabel(this, 360, 430, '', 15, '#f7f1de');
+    this.dealerHandText = addLabel(this, 360, 432, '', 15, '#f7f1de');
     this.communityLabel = addLabel(this, 128, 604, 'JP CARDS', 12, '#f4efe4');
     this.communityLabel.setVisible(false);
     this.jpCardFrames = this.add.container(0, 0);

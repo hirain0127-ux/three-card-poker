@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CASINO_FONT, GAME_HEIGHT, GAME_WIDTH } from '../config/game';
+import { GAME_HEIGHT, GAME_WIDTH } from '../config/game';
 
 export function ensureTableTextures(scene: Phaser.Scene): void {
   if (!scene.textures.exists('table-felt')) {
@@ -93,7 +93,6 @@ function drawTable(canvas: HTMLCanvasElement): void {
   drawWoodRail(ctx, w, h);
   drawFelt(ctx, w, h);
   drawGoldTrim(ctx, w, h);
-  drawWatermark(ctx, w, h);
 }
 
 function drawWoodRail(ctx: CanvasRenderingContext2D, w: number, h: number): void {
@@ -165,16 +164,6 @@ function drawGoldTrim(ctx: CanvasRenderingContext2D, w: number, h: number): void
   ctx.strokeStyle = 'rgba(90, 52, 28, 0.9)';
   ctx.lineWidth = 8;
   ctx.stroke();
-  ctx.restore();
-}
-
-function drawWatermark(ctx: CanvasRenderingContext2D, w: number, _h: number): void {
-  ctx.save();
-  ctx.translate(w / 2, 1078);
-  ctx.fillStyle = 'rgba(244, 214, 120, 0.10)';
-  ctx.font = `700 28px ${CASINO_FONT}`;
-  ctx.textAlign = 'center';
-  ctx.fillText('HB POKER CLUB', 0, 0);
   ctx.restore();
 }
 
