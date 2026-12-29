@@ -44,11 +44,11 @@ export function addArcPrint(
     const label = scene.add
       .text(cx + Math.cos(rad) * radius, cy + Math.sin(rad) * radius, char, {
         fontFamily: CASINO_FONT,
-        fontSize: '11px',
+        fontSize: '16px',
         color: '#f7f4ee',
       })
       .setOrigin(0.5)
-      .setAlpha(0.5)
+      .setAlpha(0.82)
       .setAngle(deg + 90);
     container.add(label);
   });

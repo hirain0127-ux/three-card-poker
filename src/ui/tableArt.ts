@@ -170,9 +170,9 @@ function drawGoldTrim(ctx: CanvasRenderingContext2D, w: number, h: number): void
 
 function drawWatermark(ctx: CanvasRenderingContext2D, w: number, _h: number): void {
   ctx.save();
-  ctx.translate(w / 2, 470);
-  ctx.fillStyle = 'rgba(244, 214, 120, 0.08)';
-  ctx.font = `700 42px ${CASINO_FONT}`;
+  ctx.translate(w / 2, 1078);
+  ctx.fillStyle = 'rgba(244, 214, 120, 0.10)';
+  ctx.font = `700 28px ${CASINO_FONT}`;
   ctx.textAlign = 'center';
   ctx.fillText('HB POKER CLUB', 0, 0);
   ctx.restore();

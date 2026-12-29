@@ -55,11 +55,14 @@ export const CASINO_FONT =
 /** 桌布標題用的西部展示字。 */
 export const WESTERN_FONT = '"Rye", "Noto Serif", "Times New Roman", serif';
 
-/** 所有注區（JP、Pair Plus、6 Card Bonus、Ante、Play）上的籌碼顯示尺寸。 */
-export const SPOT_CHIP_SIZE = 58;
+/** 各注區共用的內徑。圓圈、JP 圓盤、菱形內切圓都用這個尺寸。 */
+export const SPOT_INNER_DIAMETER = 90;
 
-/** JP 紅色圓盤半徑。略大於籌碼，讓籌碼可蓋住部分圓盤。 */
-export const JP_SENSOR_RADIUS = 46;
+/** 注區籌碼直徑，約為內徑的 89%。 */
+export const SPOT_CHIP_SIZE = 80;
+
+/** JP 紅色圓盤半徑，內徑與其他注區相同。 */
+export const JP_SENSOR_RADIUS = SPOT_INNER_DIAMETER / 2;
 
 export function isValidSpotBet(amount: number): boolean {
   return amount === 0 || (amount >= MIN_BET && amount % BET_UNIT === 0);
