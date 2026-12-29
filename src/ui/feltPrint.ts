@@ -32,9 +32,10 @@ export function addArcPrint(
   cx: number,
   endY: number,
   width: number,
+  halfSpanDeg?: number,
 ): Phaser.GameObjects.Container {
   const container = scene.add.container(0, 0);
-  layoutSmileArc(text, cx, endY, width).forEach((glyph) => {
+  layoutSmileArc(text, cx, endY, width, halfSpanDeg).forEach((glyph) => {
     if (glyph.char === ' ') {
       return;
     }

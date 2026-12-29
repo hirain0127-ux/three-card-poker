@@ -1,5 +1,12 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH, SQUEEZE_CATCH_PAUSE_MS, SQUEEZE_CATCH_RATIO, SQUEEZE_MAX_PEEK_RATIO } from '../config/game';
+import {
+  GAME_HEIGHT,
+  GAME_WIDTH,
+  SQUEEZE_CATCH_PAUSE_MS,
+  SQUEEZE_CATCH_RATIO,
+  SQUEEZE_INDEX_RATIO,
+  SQUEEZE_MAX_PEEK_RATIO,
+} from '../config/game';
 import {
   FlingTracker,
   createSqueezeState,
@@ -29,6 +36,7 @@ const SHADOW_MARGIN = 40;
 const CONFIG: SqueezeConfig = {
   cardWidth: CARD_WIDTH,
   catchRatio: SQUEEZE_CATCH_RATIO,
+  indexRatio: SQUEEZE_INDEX_RATIO,
   maxPeekRatio: SQUEEZE_MAX_PEEK_RATIO,
   catchPauseMs: SQUEEZE_CATCH_PAUSE_MS,
 };

@@ -20,9 +20,9 @@ export const CARD_UNITS_HEIGHT = 1050;
 export const CARD_TEX_WIDTH = 900;
 export const CARD_TEX_HEIGHT = 1260;
 /** 牌桌上的小牌用，接近實際顯示大小才不會有鋸齒。 */
-export const CARD_SMALL_WIDTH = 200;
-export const CARD_SMALL_HEIGHT = 280;
-export const CARD_DISPLAY_HEIGHT = 126;
+export const CARD_SMALL_WIDTH = 280;
+export const CARD_SMALL_HEIGHT = 392;
+export const CARD_DISPLAY_HEIGHT = 190;
 export const CARD_DISPLAY_WIDTH = CARD_DISPLAY_HEIGHT * CARD_ASPECT;
 
 const CORNER_RADIUS = 34;

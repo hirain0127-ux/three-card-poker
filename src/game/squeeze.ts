@@ -4,13 +4,14 @@ import {
   SQUEEZE_FLING_MIN_DISTANCE,
   SQUEEZE_FLING_VELOCITY,
   SQUEEZE_FLING_WINDOW_MS,
+  SQUEEZE_INDEX_RATIO,
   SQUEEZE_MAX_PEEK_RATIO,
 } from '../config/game';
 
 /**
  * first：只有第一張在動，露出第二張。
- * catch：剛看到第二張的數字，短暫卡住。
- * second：第一、二張一起動，露出第三張。
+ * catch：第二張的數字開到約 3/4，短暫卡住。
+ * second：第二張跟著動，露出第三張；第二張的數字同時慢慢開到完整。
  * done：咪牌結束。
  */
 export type SqueezeStage = 'first' | 'catch' | 'second' | 'done';
@@ -18,6 +19,8 @@ export type SqueezeStage = 'first' | 'catch' | 'second' | 'done';
 export interface SqueezeConfig {
   cardWidth: number;
   catchRatio: number;
+  /** 第二張最後露出的牌寬比例，數字完整可見。 */
+  indexRatio: number;
   maxPeekRatio: number;
   catchPauseMs: number;
 }
@@ -35,6 +38,7 @@ export interface SqueezeState {
 export const DEFAULT_SQUEEZE_CONFIG: SqueezeConfig = {
   cardWidth: 450,
   catchRatio: SQUEEZE_CATCH_RATIO,
+  indexRatio: SQUEEZE_INDEX_RATIO,
   maxPeekRatio: SQUEEZE_MAX_PEEK_RATIO,
   catchPauseMs: SQUEEZE_CATCH_PAUSE_MS,
 };
@@ -52,7 +56,7 @@ export function peekWidth(state: SqueezeState): { second: number; third: number 
 }
 
 export function isFullyPeeked(state: SqueezeState, config: SqueezeConfig = DEFAULT_SQUEEZE_CONFIG): boolean {
-  return state.stage === 'second' && state.card2X >= config.cardWidth * config.catchRatio;
+  return state.stage === 'second' && state.card2X >= config.cardWidth * config.indexRatio;
 }
 
 export function tickSqueeze(
@@ -79,17 +83,19 @@ export function dragSqueeze(
   }
 
   const catchAt = config.cardWidth * config.catchRatio;
-  const furthest = catchAt + config.cardWidth * config.maxPeekRatio;
+  const thirdMax = config.cardWidth * config.maxPeekRatio;
+  const furthest = config.cardWidth * config.indexRatio + thirdMax;
   const pull = Math.min(furthest, Math.max(0, current.card1X + deltaX));
 
   if (!current.catchTriggered && pull >= catchAt) {
     return { card1X: catchAt, card2X: 0, stage: 'catch', catchStartedAt: now, catchTriggered: true };
   }
-  // 超過卡點之後，第二張黏著第一張走，兩張的錯位固定不變。
+  // 超過卡點之後第二張跟著走，但比第一張稍慢，拉到底時第二張的數字剛好完整露出。
+  const progress = Math.max(0, pull - catchAt) / (furthest - catchAt);
   return {
     ...current,
     card1X: pull,
-    card2X: Math.max(0, pull - catchAt),
+    card2X: progress * thirdMax,
     stage: pull >= catchAt ? 'second' : 'first',
   };
 }

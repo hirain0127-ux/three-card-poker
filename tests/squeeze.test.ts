@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SQUEEZE_CATCH_RATIO, SQUEEZE_MAX_PEEK_RATIO } from '../src/config/game';
+import { SQUEEZE_CATCH_RATIO, SQUEEZE_INDEX_RATIO, SQUEEZE_MAX_PEEK_RATIO } from '../src/config/game';
 import {
   DEFAULT_SQUEEZE_CONFIG,
   FlingTracker,
@@ -14,7 +14,9 @@ import {
 } from '../src/game/squeeze';
 import { INDEX_CORNER, pipLayout } from '../src/ui/cardArt/pips';
 
-const config: SqueezeConfig = { cardWidth: 300, catchRatio: 0.2, maxPeekRatio: 0.22, catchPauseMs: 150 };
+const config: SqueezeConfig = { cardWidth: 300, catchRatio: 0.15, indexRatio: 0.2, maxPeekRatio: 0.25, catchPauseMs: 150 };
+
+const closeTo = (value: number): unknown => expect.closeTo(value, 6);
 
 /** 模擬手指一路不放、以每格 16ms 慢慢往右拉。 */
 function slowPull(state: SqueezeState, distance: number, from = 0, cfg = config): { state: SqueezeState; now: number } {
@@ -28,9 +30,13 @@ function slowPull(state: SqueezeState, distance: number, from = 0, cfg = config)
 }
 
 describe('squeeze settings', () => {
-  it('catches as soon as the corner number is visible, before any centre pip', () => {
-    expect(SQUEEZE_CATCH_RATIO).toBeGreaterThan(INDEX_CORNER.width);
-    expect(SQUEEZE_CATCH_RATIO).toBeLessThan(0.2);
+  it('catches when the second number is three quarters open', () => {
+    expect(SQUEEZE_CATCH_RATIO / SQUEEZE_INDEX_RATIO).toBeCloseTo(0.75, 6);
+  });
+
+  it('ends with whole corner numbers but no centre pip', () => {
+    expect(SQUEEZE_INDEX_RATIO).toBeGreaterThan(INDEX_CORNER.width);
+    expect(SQUEEZE_INDEX_RATIO).toBeLessThan(0.2);
     // 最左邊一排花色的左緣（中心減半寬）仍然被擋住
     const leftmost = Math.min(...pipLayout(10).map((pip) => pip.x)) - 158 / 750 / 2;
     expect(SQUEEZE_MAX_PEEK_RATIO).toBeLessThan(leftmost);
@@ -46,20 +52,20 @@ describe('squeeze peek', () => {
     state = dragSqueeze(state, 30, 16, config);
     expect(state.stage).toBe('catch');
     expect(state.catchTriggered).toBe(true);
-    expect(peekWidth(state)).toEqual({ second: 60, third: 0 });
+    expect(peekWidth(state)).toEqual({ second: 45, third: 0 });
   });
 
-  it('holds during the pause, then moves the first two cards together', () => {
+  it('holds during the pause, then opens the third while the second finishes opening', () => {
     let state = dragSqueeze(createSqueezeState(), 60, 0, config);
     state = dragSqueeze(state, 20, 100, config);
     expect(state.stage).toBe('catch');
-    expect(state.card1X).toBe(60);
+    expect(state.card1X).toBe(45);
 
-    state = dragSqueeze(state, 25, 160, config);
+    state = dragSqueeze(state, 6, 160, config);
     expect(state.stage).toBe('second');
-    expect(peekWidth(state)).toEqual({ second: 60, third: 25 });
-    state = dragSqueeze(state, 15, 176, config);
-    expect(peekWidth(state)).toEqual({ second: 60, third: 40 });
+    expect(peekWidth(state)).toEqual({ second: closeTo(46), third: closeTo(5) });
+    state = dragSqueeze(state, 84, 176, config);
+    expect(peekWidth(state)).toEqual({ second: closeTo(60), third: closeTo(75) });
   });
 
   it('opens the third card in one slow pull right after the second number is seen', () => {
@@ -70,10 +76,10 @@ describe('squeeze peek', () => {
   });
 
   it('opens the third card after lifting the finger at the catch and pulling again', () => {
-    const first = slowPull(createSqueezeState(), 62);
+    const first = slowPull(createSqueezeState(), 46);
     expect(first.state.stage).toBe('catch');
     // 放手很久才拉第二次
-    const second = slowPull(first.state, 62, first.now + 5000);
+    const second = slowPull(first.state, 90, first.now + 5000);
     expect(second.state.stage).toBe('second');
     expect(peekWidth(second.state).third).toBeGreaterThanOrEqual(60);
   });
@@ -81,19 +87,18 @@ describe('squeeze peek', () => {
   it('never reveals more than the narrow left edge', () => {
     let state = dragSqueeze(createSqueezeState(), 60, 0, config);
     state = dragSqueeze(state, 5000, 200, config);
-    expect(peekWidth(state).second).toBe(60);
-    expect(peekWidth(state).third).toBeCloseTo(66, 6);
+    expect(peekWidth(state)).toEqual({ second: closeTo(60), third: closeTo(75) });
   });
 
   it('can be pushed back and does not catch twice', () => {
     let state = dragSqueeze(createSqueezeState(), 60, 0, config);
     state = dragSqueeze(state, 30, 200, config);
-    state = dragSqueeze(state, -70, 216, config);
+    state = dragSqueeze(state, -55, 216, config);
     expect(state.stage).toBe('first');
     expect(peekWidth(state)).toEqual({ second: 20, third: 0 });
-    state = dragSqueeze(state, 60, 232, config);
+    state = dragSqueeze(state, 37, 232, config);
     expect(state.stage).toBe('second');
-    expect(peekWidth(state)).toEqual({ second: 60, third: 20 });
+    expect(peekWidth(state)).toEqual({ second: closeTo(47), third: closeTo(10) });
     expect(dragSqueeze(state, -500, 248, config).card1X).toBe(0);
   });
 

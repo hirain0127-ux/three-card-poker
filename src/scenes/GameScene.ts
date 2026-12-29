@@ -51,6 +51,19 @@ import {
 } from '../ui/betSpots';
 import { addButton, addCasinoLabel, addLabel, ensureButtonTextures, type ButtonHandle } from '../ui/widgets';
 
+/** 牌桌由上到下的位置。牌要夠大，其他東西讓位給牌。 */
+const CARD_GAP = 12;
+const ROW_LEFT = 360 - CARD_DISPLAY_WIDTH * 1.5 - CARD_GAP;
+const ROW_RIGHT = 720 - ROW_LEFT;
+const DEALER_LABEL_Y = 195;
+const DEALER_Y = 306;
+const ARC_Y = 416;
+const PLAYER_LABEL_Y = 463;
+const PLAYER_Y = 574;
+/** JP 感應器放在兩個圓形注區中間偏上。 */
+const JP_Y = 727;
+const JP_CARDS = { x: 100, y: 738, labelY: 688, scale: 0.42 };
+
 interface GameSceneData {
   seed?: number;
 }
@@ -145,8 +158,8 @@ export class GameScene extends Phaser.Scene {
     this.buildJackpotOverlay();
     this.buildInspectOverlay();
     this.squeeze = new SqueezeView(this, {
-      table: { x: 360, y: 528 },
-      tableGap: 12,
+      table: { x: 360, y: PLAYER_Y },
+      tableGap: CARD_GAP,
       onDone: () => {
         this.cardsRevealed = true;
         this.refresh();
@@ -163,8 +176,8 @@ export class GameScene extends Phaser.Scene {
   private drawTable(): void {
     this.add.image(360, 640, 'table-felt');
     this.drawTableTitle();
-    this.drawCardFrames(360, 292, 3, 1);
-    this.drawCardFrames(360, 528, 3, 1);
+    this.drawCardFrames(360, DEALER_Y, 3, 1);
+    this.drawCardFrames(360, PLAYER_Y, 3, 1);
     this.drawFeltInscriptions();
   }
 
@@ -172,15 +185,15 @@ export class GameScene extends Phaser.Scene {
     [-48, 0, 48].forEach((dx, index) => {
       const angle = index === 1 ? 0 : index === 0 ? -20 : 20;
       this.add
-        .rectangle(360 + dx, 154, 22, 32, 0x4a1d24, 0.12)
+        .rectangle(360 + dx, 140, 22, 32, 0x4a1d24, 0.12)
         .setStrokeStyle(2, 0xf0d060, 0.95)
         .setAngle(angle);
       this.add
-        .polygon(360 + dx, 154, [0, -6, 5, 0, 0, 6, -5, 0], 0xf0d060, 0.92)
+        .polygon(360 + dx, 140, [0, -6, 5, 0, 0, 6, -5, 0], 0xf0d060, 0.92)
         .setAngle(angle);
     });
     this.add
-      .text(360, 184, 'THREE CARD POKER', {
+      .text(360, 168, 'THREE CARD POKER', {
         fontFamily: WESTERN_FONT,
         fontSize: '28px',
         color: '#f0d060',
@@ -226,7 +239,7 @@ export class GameScene extends Phaser.Scene {
       6,
       'right',
     );
-    addArcPrint(this, 'DEALER PLAYS WITH QUEEN HIGH OR BETTER', 360, 372, 300);
+    addArcPrint(this, 'DEALER PLAYS WITH QUEEN HIGH OR BETTER', 360, ARC_Y, 420, 16);
   }
 
   private buildHud(): void {
@@ -244,7 +257,7 @@ export class GameScene extends Phaser.Scene {
       this.jackpotOverlay.setVisible(false);
       this.refresh();
     }, 'hud');
-    this.messageText = addLabel(this, 220, 118, '', 16, '#f7f1de');
+    this.messageText = addLabel(this, 48, 114, '', 16, '#f7f1de', 0);
     this.revealModeButton = addButton(this, 620, 112, 120, 36, '咪牌', () => {
       this.revealMode = this.revealMode === 'squeeze' ? 'direct' : 'squeeze';
       writeRevealMode(this.revealMode);
@@ -254,23 +267,23 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildCards(): void {
-    addCasinoLabel(this, 360, 214, '莊家 DEALER', 14, '#f4efe4');
-    this.dealerCardsLayer = this.add.container(360, 292);
-    this.dealerHandText = addLabel(this, 360, 432, '', 15, '#f7f1de');
-    this.communityLabel = addLabel(this, 128, 604, 'JP CARDS', 12, '#f4efe4');
+    addCasinoLabel(this, ROW_LEFT, DEALER_LABEL_Y, '莊家 DEALER', 14, '#f4efe4').setOrigin(0, 0.5);
+    this.dealerCardsLayer = this.add.container(360, DEALER_Y);
+    this.dealerHandText = addLabel(this, ROW_RIGHT, DEALER_LABEL_Y, '', 15, '#f7f1de', 1);
+    this.communityLabel = addLabel(this, JP_CARDS.x, JP_CARDS.labelY, 'JP CARDS', 12, '#f4efe4');
     this.communityLabel.setVisible(false);
     this.jpCardFrames = this.add.container(0, 0);
     this.jpCardFrames.setVisible(false);
-    this.communityLayer = this.add.container(128, 658);
-    addCasinoLabel(this, 360, 449, '玩家 PLAYER', 14, '#f4efe4');
-    this.playerCardsLayer = this.add.container(360, 528);
-    this.playerHandText = addLabel(this, 360, 603, '', 15, '#f7f1de');
+    this.communityLayer = this.add.container(JP_CARDS.x, JP_CARDS.y);
+    addCasinoLabel(this, ROW_LEFT, PLAYER_LABEL_Y, '玩家 PLAYER', 14, '#f4efe4').setOrigin(0, 0.5);
+    this.playerCardsLayer = this.add.container(360, PLAYER_Y);
+    this.playerHandText = addLabel(this, ROW_RIGHT, PLAYER_LABEL_Y, '', 15, '#f7f1de', 1);
   }
 
   private buildBets(): void {
-    this.jpSensorGlow = this.add.circle(360, 658, JP_SENSOR_RADIUS + 5, 0xff3b30, 0);
+    this.jpSensorGlow = this.add.circle(360, JP_Y, JP_SENSOR_RADIUS + 5, 0xff3b30, 0);
     this.jpSensor = this.add
-      .image(360, 658, 'jp-sensor-dark')
+      .image(360, JP_Y, 'jp-sensor-dark')
       .setDisplaySize(JP_SENSOR_RADIUS * 2, JP_SENSOR_RADIUS * 2);
     this.jpSensor.setInteractive({ useHandCursor: true });
     this.jpSensor.on('pointerdown', () => {
@@ -278,8 +291,8 @@ export class GameScene extends Phaser.Scene {
         this.act(() => this.session.toggleJackpot());
       }
     });
-    this.jpAmountText = addLabel(this, 430, 658, '未押', 14, '#ffe08a', 0);
-    this.jpStack = this.add.container(360, 658);
+    this.jpAmountText = addLabel(this, 360 + JP_SENSOR_RADIUS + 8, JP_Y - 30, '未押', 14, '#ffe08a', 0);
+    this.jpStack = this.add.container(360, JP_Y);
 
     drawCircleBetSpot(this, PAIR_SPOT.x, PAIR_SPOT.y, PAIR_SPOT.radius, 'Pair Plus', () =>
       this.act(() => this.session.placeBet('pairPlus')),
@@ -297,7 +310,6 @@ export class GameScene extends Phaser.Scene {
     this.sixCardAmountText = addLabel(this, SIX_CARD_SPOT.x, SIX_CARD_SPOT.y - SIX_CARD_SPOT.radius - 16, '0', 14, '#ffe08a');
     this.anteAmountText = addLabel(this, ANTE_SPOT.x + ANTE_SPOT.halfW + 22, ANTE_SPOT.y, '0', 14, '#ffe08a', 0);
     this.playAmountText = addLabel(this, PLAY_SPOT.x + PLAY_SPOT.box / 2 + 22, PLAY_SPOT.y, '', 14, '#ffe08a', 0);
-    this.jpAmountText.setPosition(360 + JP_SENSOR_RADIUS + 28, 658);
   }
 
   private onPlaySpot(): void {
@@ -315,15 +327,15 @@ export class GameScene extends Phaser.Scene {
     if (!visible) {
       return;
     }
-    const scale = 0.48;
+    const { scale } = JP_CARDS;
     const width = CARD_DISPLAY_WIDTH * scale;
     const height = CARD_DISPLAY_HEIGHT * scale;
-    const gap = 12 * scale;
+    const gap = CARD_GAP * scale;
     const total = 2 * width + gap;
     for (let index = 0; index < 2; index += 1) {
-      const x = 128 - total / 2 + width / 2 + index * (width + gap);
+      const x = JP_CARDS.x - total / 2 + width / 2 + index * (width + gap);
       const frame = this.add
-        .rectangle(x, 658, width + 6, height + 6)
+        .rectangle(x, JP_CARDS.y, width + 6, height + 6)
         .setStrokeStyle(2, 0xd21f2b, 0.95)
         .setFillStyle(0x4a1d24, 0);
       this.jpCardFrames.add(frame);
@@ -333,7 +345,7 @@ export class GameScene extends Phaser.Scene {
   private drawCardFrames(cx: number, cy: number, count: number, scale: number): void {
     const width = CARD_DISPLAY_WIDTH * scale;
     const height = CARD_DISPLAY_HEIGHT * scale;
-    const gap = 12 * scale;
+    const gap = CARD_GAP * scale;
     const total = count * width + (count - 1) * gap;
     for (let index = 0; index < count; index += 1) {
       const x = cx - total / 2 + width / 2 + index * (width + gap);
@@ -540,14 +552,14 @@ export class GameScene extends Phaser.Scene {
 
   private playJackpotCollect(onDone: () => void): void {
     const chip = this.add
-      .image(360, 658, chipTextureKey(100))
+      .image(360, JP_Y, chipTextureKey(100))
       .setDisplaySize(SPOT_CHIP_SIZE, SPOT_CHIP_SIZE)
       .setDepth(12);
     this.jpStack.removeAll(true);
     this.tweens.add({
       targets: chip,
       x: 360,
-      y: 292,
+      y: DEALER_Y,
       alpha: 0,
       duration: 520,
       ease: 'Cubic.easeIn',
@@ -651,7 +663,7 @@ export class GameScene extends Phaser.Scene {
         snap.communityCards,
         this.jpCardsFaceUp,
         2,
-        0.48,
+        JP_CARDS.scale,
       );
     } else {
       this.communityLayer.removeAll(true);
@@ -762,7 +774,7 @@ export class GameScene extends Phaser.Scene {
               this.session.snapshot().communityCards,
               true,
               2,
-              0.48,
+              JP_CARDS.scale,
             );
             this.communityLayer.list.forEach((child, childIndex) => {
               const view = child as Phaser.GameObjects.Container;
@@ -999,7 +1011,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const width = CARD_DISPLAY_WIDTH * scale;
-    const gap = 12 * scale;
+    const gap = CARD_GAP * scale;
     const total = count * width + (count - 1) * gap;
     cards.forEach((card, index) => {
       const x = -total / 2 + width / 2 + index * (width + gap);

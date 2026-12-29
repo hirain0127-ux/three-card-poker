@@ -43,8 +43,14 @@ export const SQUEEZE_FLING_MIN_DISTANCE = 70;
 /** 只看放手前這段時間的平均速度。 */
 export const SQUEEZE_FLING_WINDOW_MS = 100;
 
-/** 第二張露出此比例牌寬時觸發「卡一點」：剛好看到左上角的數字和小花色。 */
-export const SQUEEZE_CATCH_RATIO = 0.158;
+/** 完整露出左上角數字和小花色所需的牌寬比例。 */
+export const SQUEEZE_INDEX_RATIO = 0.158;
+
+/** 第二張的數字開到幾成就「卡一點」，接著可以咪第三張。 */
+export const SQUEEZE_CATCH_PORTION = 0.75;
+
+/** 觸發卡點時，第二張露出的牌寬比例。 */
+export const SQUEEZE_CATCH_RATIO = SQUEEZE_INDEX_RATIO * SQUEEZE_CATCH_PORTION;
 
 /** 第三張左側最多露出的牌寬比例，中間的大花色仍被上一張擋住。 */
 export const SQUEEZE_MAX_PEEK_RATIO = 0.16;
