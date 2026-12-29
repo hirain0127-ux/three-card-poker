@@ -26,12 +26,15 @@ export const BODY_SCALE = 510 / (SOURCE_FRAME.right - SOURCE_FRAME.left);
 /** 角標縮放，以及在牌面上的位置：數字中心 x 與數字上緣 y。 */
 export const INDEX_SCALE = 1.944;
 export const INDEX_X = 57;
-export const INDEX_TOP = 42;
+export const INDEX_TOP = 35;
 const SOURCE_INDEX_X = 30;
-const SOURCE_GLYPH = { top: 30, height: 50 };
+const SOURCE_GLYPH = { top: 30, height: 50, queenHeight: 55 };
 const SOURCE_SUIT = { top: 90, bottom: 135, half: 15 };
 
-export const GLYPH_HEIGHT = SOURCE_GLYPH.height * INDEX_SCALE;
+/** 角標數字的高度。Q 有往下的尾巴，比較高。 */
+export function glyphHeight(rank: Rank): number {
+  return (rank === 12 ? SOURCE_GLYPH.queenHeight : SOURCE_GLYPH.height) * INDEX_SCALE;
+}
 
 interface Box {
   left: number;
@@ -42,8 +45,8 @@ interface Box {
 
 /** 左上角數字在牌面上的範圍。10 有兩個字，比較寬。 */
 export function indexNumberBox(rank: Rank): Box {
-  const half = (rank === 10 ? 19 : 11.5) * INDEX_SCALE;
-  return { left: INDEX_X - half, right: INDEX_X + half, top: INDEX_TOP, bottom: INDEX_TOP + GLYPH_HEIGHT };
+  const half = (rank === 10 ? 20 : 11.5) * INDEX_SCALE;
+  return { left: INDEX_X - half, right: INDEX_X + half, top: INDEX_TOP, bottom: INDEX_TOP + glyphHeight(rank) };
 }
 
 /** 數字下方小花色在牌面上的範圍。 */

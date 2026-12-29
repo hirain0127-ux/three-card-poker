@@ -1,14 +1,18 @@
 import {
-  SQUEEZE_CATCH_DROP_RATIO,
   SQUEEZE_CATCH_PAUSE_MS,
+  SQUEEZE_CATCH_PORTION,
   SQUEEZE_CATCH_RATIO,
   SQUEEZE_CATCH_SIDE_RATIO,
   SQUEEZE_FLING_MIN_DISTANCE,
   SQUEEZE_FLING_VELOCITY,
   SQUEEZE_FLING_WINDOW_MS,
+  SQUEEZE_GLYPH_HEIGHT,
+  SQUEEZE_GLYPH_TOP,
   SQUEEZE_INDEX_RATIO,
   SQUEEZE_MAX_PEEK_RATIO,
+  SQUEEZE_QUEEN_GLYPH_HEIGHT,
 } from '../config/game';
+import type { Rank } from '../rules/cards';
 
 /**
  * first：只有第一張在動，露出第二張。
@@ -21,6 +25,8 @@ export type SqueezeStage = 'first' | 'catch' | 'second' | 'done';
 export interface SqueezeConfig {
   cardWidth: number;
   catchRatio: number;
+  /** 卡住時第一張往下讓出的牌高比例，依第二張的點數而定，見 catchDropRatio。 */
+  catchDropRatio: number;
   /** 第二張最後露出的牌寬比例，數字完整可見。 */
   indexRatio: number;
   maxPeekRatio: number;
@@ -37,9 +43,19 @@ export interface SqueezeState {
   catchTriggered: boolean;
 }
 
+/**
+ * 卡住時第一張往下讓出多少（牌高比例）。花色就在數字正下方，
+ * 只往右拉會兩個一起露出，所以先讓出上緣，才能只看到數字的上面約 3/4。
+ */
+export function catchDropRatio(secondRank: Rank): number {
+  const height = secondRank === 12 ? SQUEEZE_QUEEN_GLYPH_HEIGHT : SQUEEZE_GLYPH_HEIGHT;
+  return SQUEEZE_GLYPH_TOP + height * SQUEEZE_CATCH_PORTION;
+}
+
 export const DEFAULT_SQUEEZE_CONFIG: SqueezeConfig = {
   cardWidth: 450,
   catchRatio: SQUEEZE_CATCH_RATIO,
+  catchDropRatio: catchDropRatio(14),
   indexRatio: SQUEEZE_INDEX_RATIO,
   maxPeekRatio: SQUEEZE_MAX_PEEK_RATIO,
   catchPauseMs: SQUEEZE_CATCH_PAUSE_MS,
@@ -63,7 +79,7 @@ export function topCardOffset(
   const catchAt = config.cardWidth * config.catchRatio;
   const furthest = config.cardWidth * (config.indexRatio + config.maxPeekRatio);
   const side = config.cardWidth * SQUEEZE_CATCH_SIDE_RATIO;
-  const drop = config.cardWidth * CARD_HEIGHT_RATIO * SQUEEZE_CATCH_DROP_RATIO;
+  const drop = config.cardWidth * CARD_HEIGHT_RATIO * config.catchDropRatio;
   if (state.card1X <= catchAt) {
     const progress = state.card1X / catchAt;
     return { x: side * progress, y: drop * progress };

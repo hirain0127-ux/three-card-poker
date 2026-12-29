@@ -4,10 +4,12 @@ import {
   SQUEEZE_GLYPH_TOP,
   SQUEEZE_INDEX_RATIO,
   SQUEEZE_MAX_PEEK_RATIO,
+  SQUEEZE_QUEEN_GLYPH_HEIGHT,
 } from '../src/config/game';
 import {
   DEFAULT_SQUEEZE_CONFIG,
   FlingTracker,
+  catchDropRatio,
   createSqueezeState,
   dragSqueeze,
   finishSqueeze,
@@ -18,17 +20,18 @@ import {
   type SqueezeConfig,
   type SqueezeState,
 } from '../src/game/squeeze';
-import { RANKS } from '../src/rules/cards';
+import { RANKS, SUITS, type Rank } from '../src/rules/cards';
 import {
   BODY_LEFT,
   BODY_TOP,
-  GLYPH_HEIGHT,
   INDEX_TOP,
+  glyphHeight,
   indexNumberBox,
   indexSuitBox,
 } from '../src/ui/cardArt/cardFaces';
+import { indexOutline, type Point } from './indexOutline';
 
-const config: SqueezeConfig = { cardWidth: 300, catchRatio: 0.15, indexRatio: 0.2, maxPeekRatio: 0.25, catchPauseMs: 150 };
+const config: SqueezeConfig = { cardWidth: 300, catchRatio: 0.15, catchDropRatio: 0.11, indexRatio: 0.2, maxPeekRatio: 0.25, catchPauseMs: 150 };
 
 const closeTo = (value: number): unknown => expect.closeTo(value, 6);
 
@@ -46,7 +49,8 @@ function slowPull(state: SqueezeState, distance: number, from = 0, cfg = config)
 describe('squeeze settings', () => {
   it('measures the number where the card art really draws it', () => {
     expect(SQUEEZE_GLYPH_TOP * 1050).toBeCloseTo(INDEX_TOP, 6);
-    expect(SQUEEZE_GLYPH_HEIGHT * 1050).toBeCloseTo(GLYPH_HEIGHT, 6);
+    expect(SQUEEZE_GLYPH_HEIGHT * 1050).toBeCloseTo(glyphHeight(14), 6);
+    expect(SQUEEZE_QUEEN_GLYPH_HEIGHT * 1050).toBeCloseTo(glyphHeight(12), 6);
   });
 
   it('ends with whole corner numbers but no centre pip', () => {
@@ -59,9 +63,9 @@ describe('squeeze settings', () => {
 });
 
 /** 第二張角標的一塊區域（750×1050 座標）沒被第一張蓋住的比例；第一張有圓角。 */
-function exposed(state: SqueezeState, box: { left: number; right: number; top: number; bottom: number }): number {
-  const scale = 750 / DEFAULT_SQUEEZE_CONFIG.cardWidth;
-  const top = topCardOffset(state);
+function exposed(state: SqueezeState, box: { left: number; right: number; top: number; bottom: number }, cfg = DEFAULT_SQUEEZE_CONFIG): number {
+  const scale = 750 / cfg.cardWidth;
+  const top = topCardOffset(state, cfg);
   const edgeX = (top.x - state.card2X) * scale;
   const edgeY = top.y * scale;
   const radius = 34;
@@ -78,23 +82,53 @@ function exposed(state: SqueezeState, box: { left: number; right: number; top: n
   return open / steps ** 2;
 }
 
-describe('second card at the catch', () => {
-  const caught = dragSqueeze(createSqueezeState(), 400, 0);
+/** 照遊戲的設定拉到卡點，第二張是指定點數。 */
+function caughtOn(rank: Rank): { state: SqueezeState; cfg: SqueezeConfig } {
+  const cfg = { ...DEFAULT_SQUEEZE_CONFIG, catchDropRatio: catchDropRatio(rank) };
+  return { state: dragSqueeze(createSqueezeState(), 400, 0, cfg), cfg };
+}
 
-  it.each([...RANKS])('shows about three quarters of the number, rank %i', (rank) => {
-    expect(caught.stage).toBe('catch');
-    const shown = exposed(caught, indexNumberBox(rank));
-    expect(shown).toBeGreaterThan(0.72);
-    expect(shown).toBeLessThan(0.78);
+/** 輪廓上沒被第一張（含圓角）蓋住的點。 */
+function openPoints(outline: readonly Point[], state: SqueezeState, cfg: SqueezeConfig): Point[] {
+  const scale = 750 / cfg.cardWidth;
+  const top = topCardOffset(state, cfg);
+  return outline.filter((point) => {
+    const x = point.x - (top.x - state.card2X) * scale;
+    const y = point.y - top.y * scale;
+    return x < 0 || y < 0 || (x < 34 && y < 34 && Math.hypot(34 - x, 34 - y) > 34);
+  });
+}
+
+const deck = RANKS.flatMap((rank) => SUITS.map((suit) => ({ rank, suit, name: `${rank}${suit}` })));
+
+describe('second card at the catch', () => {
+  it.each(deck)('shows 72 to 78 percent of the drawn number and no suit, $name', ({ rank, suit }) => {
+    const { state, cfg } = caughtOn(rank);
+    expect(state.stage).toBe('catch');
+    const outline = indexOutline({ rank, suit });
+    const ys = outline.number.map(({ y }) => y);
+    const top = Math.min(...ys);
+    const bottom = Math.max(...ys);
+    // 輪廓真的讀到了，而且跟排版用的字框一致
+    expect(top).toBeCloseTo(indexNumberBox(rank).top, 0);
+    expect(bottom).toBeCloseTo(indexNumberBox(rank).bottom, 0);
+    expect(outline.suit.length).toBeGreaterThan(0);
+
+    const lowest = Math.max(...openPoints(outline.number, state, cfg).map(({ y }) => y));
+    const shown = (lowest - top) / (bottom - top);
+    expect(shown).toBeGreaterThanOrEqual(0.72);
+    expect(shown).toBeLessThanOrEqual(0.78);
+    expect(openPoints(outline.suit, state, cfg)).toHaveLength(0);
   });
 
-  it('keeps the suit under the number and everything in the middle covered', () => {
-    expect(exposed(caught, indexSuitBox())).toBe(0);
-    expect((topCardOffset(caught).y * 750) / DEFAULT_SQUEEZE_CONFIG.cardWidth).toBeLessThan(BODY_TOP);
+  it.each([...RANKS])('keeps the suit area and the middle art covered, rank %i', (rank) => {
+    const { state, cfg } = caughtOn(rank);
+    expect(exposed(state, indexSuitBox(), cfg)).toBe(0);
+    expect((topCardOffset(state, cfg).y * 750) / cfg.cardWidth).toBeLessThan(BODY_TOP - 2);
   });
 
   it('never covers the number again after the catch, and ends with number and suit in full', () => {
-    let state = tickSqueeze(caught, 1000);
+    let state = tickSqueeze(caughtOn(14).state, 1000);
     let last = exposed(state, indexNumberBox(14));
     for (let step = 0; step < 60; step += 1) {
       state = dragSqueeze(state, 2, 1016 + step * 16);

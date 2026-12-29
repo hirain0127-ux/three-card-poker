@@ -10,6 +10,7 @@ import {
 } from '../config/game';
 import {
   FlingTracker,
+  catchDropRatio,
   createSqueezeState,
   dragSqueeze,
   finishSqueeze,
@@ -38,6 +39,7 @@ const SHADOW_MARGIN = 40;
 const CONFIG: SqueezeConfig = {
   cardWidth: CARD_WIDTH,
   catchRatio: SQUEEZE_CATCH_RATIO,
+  catchDropRatio: catchDropRatio(14),
   indexRatio: SQUEEZE_INDEX_RATIO,
   maxPeekRatio: SQUEEZE_MAX_PEEK_RATIO,
   catchPauseMs: SQUEEZE_CATCH_PAUSE_MS,
@@ -64,6 +66,7 @@ export class SqueezeView {
   private readonly hint: Phaser.GameObjects.Text;
   private readonly openAll: Phaser.GameObjects.Container;
   private readonly fling = new FlingTracker();
+  private config = CONFIG;
   private state: SqueezeState = createSqueezeState();
   private dragging = false;
   private finishing = false;
@@ -124,6 +127,7 @@ export class SqueezeView {
     if (cards.length !== 3 || this.visible) {
       return;
     }
+    this.config = { ...CONFIG, catchDropRatio: catchDropRatio(cards[1]!.rank) };
     this.state = createSqueezeState();
     this.dragging = false;
     this.finishing = false;
@@ -150,7 +154,7 @@ export class SqueezeView {
 
   update(): void {
     if (this.visible && !this.finishing) {
-      this.state = tickSqueeze(this.state, performance.now(), CONFIG);
+      this.state = tickSqueeze(this.state, performance.now(), this.config);
     }
   }
 
@@ -161,7 +165,7 @@ export class SqueezeView {
     const now = performance.now();
     const x = pointer.x / RENDER_SCALE;
     const before = this.state.stage;
-    this.state = dragSqueeze(this.state, x - this.lastX, now, CONFIG);
+    this.state = dragSqueeze(this.state, x - this.lastX, now, this.config);
     this.fling.move(x, eventTime(pointer));
     this.lastX = x;
     if (this.state.stage === 'catch' && before !== 'catch') {
@@ -181,7 +185,7 @@ export class SqueezeView {
   }
 
   private layout(): void {
-    const top = topCardOffset(this.state, CONFIG);
+    const top = topCardOffset(this.state, this.config);
     [{ x: 0, y: 0 }, { x: this.state.card2X, y: 0 }, top].forEach(({ x, y }, index) => {
       this.cardImages[index]!.setPosition(x, y);
       this.shadows[index]!.setPosition(x, y + 4);
@@ -197,7 +201,7 @@ export class SqueezeView {
   }
 
   private hintText(): string {
-    if (isFullyPeeked(this.state, CONFIG)) {
+    if (isFullyPeeked(this.state, this.config)) {
       return '快速往右滑，三張攤開';
     }
     if (this.state.catchTriggered) {
