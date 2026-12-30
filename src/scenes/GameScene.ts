@@ -36,13 +36,14 @@ import {
 } from '../ui/cards';
 import { breakdownAmount, chipTextureKey, ensureChipTextures } from '../ui/chips';
 import { addArcPrint, addFeltPrint } from '../ui/feltPrint';
+import { Fireworks, prefersReducedMotion } from '../ui/fireworks';
 import { preloadHands } from '../ui/hands';
 import { addBalance, type BalanceView } from '../ui/balance';
 import { BetPressInput } from '../ui/betPressInput';
 import { fitCamera } from '../ui/hiDpi';
 import { RevealView } from '../ui/revealView';
 import { jackpotShow } from '../ui/jackpotShow';
-import { payoutItems } from '../ui/payout';
+import { payoutItems, returnedAmount } from '../ui/payout';
 import { PayoutView } from '../ui/payoutView';
 import { settlementSummary, type SettledSpot, type SettlementSummary } from '../ui/settlement';
 import { footerButtons } from '../ui/footerButtons';
@@ -59,6 +60,7 @@ import {
   drawPlaySpot,
 } from '../ui/betSpots';
 import { JP_SENSOR_RADIUS, LAYOUT, SPOT_CHIP_SIZE } from '../ui/tableLayout';
+import { TapCatcher } from '../ui/tapCatcher';
 import { addButton, addCasinoLabel, addLabel, ensureButtonTextures, type ButtonHandle } from '../ui/widgets';
 
 const CARD_GAP = LAYOUT.cardGap;
@@ -101,6 +103,7 @@ export class GameScene extends Phaser.Scene {
   private revealing: 'dealer' | 'jackpot' | null = null;
   private cardBackKey = cardBackTextureKey('red');
   private payouts!: PayoutView;
+  private fireworks!: Fireworks;
   /** 桌布上的賠率字，派彩時淡掉，讓金額清楚。 */
   private feltPrints: Phaser.GameObjects.Text[] = [];
   /** 目前派的是哪一局、JP 開了沒。同一份結算只派一次。 */
@@ -170,6 +173,8 @@ export class GameScene extends Phaser.Scene {
     ensureCardTextures(this);
     ensureButtonTextures(this);
     this.drawTable();
+    // 在桌布之後、牌與籌碼之前建立，火花才會在它們底下
+    this.fireworks = new Fireworks(this, GAME_HEIGHT);
     this.buildHud();
     this.buildCards();
     this.buildBets();
@@ -330,11 +335,22 @@ export class GameScene extends Phaser.Scene {
     this.sixCardStack = this.add.container(SIX_CARD_SPOT.x, SIX_CARD_SPOT.y);
     this.anteStack = this.add.container(ANTE_SPOT.x, ANTE_SPOT.y);
     this.playStack = this.add.container(PLAY_SPOT.x, PLAY_SPOT.y);
-    this.payouts = new PayoutView(this, GAME_HEIGHT, { x: 360, y: DEALER_Y }, {
+    const skipTap = new TapCatcher(
+      this,
+      GAME_HEIGHT,
+      (x, y) => this.onSettledButton(x, y),
+      () => this.payouts.skip(),
+    );
+    this.payouts = new PayoutView(this, GAME_HEIGHT, {
       ante: this.anteStack,
       play: this.playStack,
       pairPlus: this.pairStack,
       sixCard: this.sixCardStack,
+    }, {
+      onCollect: () => this.refresh(),
+      onBanked: () => this.showBalance(),
+      onBusy: (busy) => skipTap.setActive(busy),
+      celebration: prefersReducedMotion() ? undefined : this.fireworks,
     });
     this.betPress = new BetPressInput<ClearableSpot>(this, {
       canClear: (spot) => this.canChangeBets() && this.session.spotAmount(spot) > 0,
@@ -536,6 +552,17 @@ export class GameScene extends Phaser.Scene {
     this.inspectImage.on('pointerdown', () => this.inspectOverlay.setVisible(false));
   }
 
+  /** 派彩時「下一局」「重複下注」看得見就仍可直接按，不算跳過。 */
+  private onSettledButton(x: number, y: number): boolean {
+    const { fromBottom, w, h } = SHARED_FOOTER.buttons;
+    return (
+      !this.revealing &&
+      !this.session.snapshot().jackpotPending &&
+      Math.abs(y - (GAME_HEIGHT - fromBottom)) <= h / 2 &&
+      footerButtons('settled').some((button) => Math.abs(x - button.x) <= w / 2)
+    );
+  }
+
   private act(action: () => { ok: boolean; message: string }): void {
     action();
     this.refresh();
@@ -612,6 +639,13 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** 左下籌碼。這局收回的籌碼要等飛進框裡才加，開牌與派彩時先不透露。 */
+  private showBalance(): void {
+    const snap = this.session.snapshot();
+    const waiting = snap.phase === 'settled' ? returnedAmount(snap) - this.payouts.banked : 0;
+    this.balance.setAmount(snap.bankroll - waiting);
+  }
+
   private refresh(): void {
     const snap = this.session.snapshot();
     if (snap.phase === 'betting') {
@@ -642,9 +676,7 @@ export class GameScene extends Phaser.Scene {
     this.cardBackKey = cardBackTextureKey(snap.cardBack);
     const poolAmount = this.displayedPool ?? snap.jackpotPool.amount;
     this.poolText.setText(`共用彩池 JP  ${formatAmount(poolAmount)}`);
-    // 莊家還沒開完牌，先不讓籌碼數字透露輸贏
-    const unseen = snap.phase === 'settled' && !this.dealerRevealed ? (snap.settlement?.mainReturned ?? 0) : 0;
-    this.balance.setAmount(snap.bankroll - unseen);
+    this.showBalance();
     this.messageText.setText(
       this.jpAccepting
         ? '莊家收走 JP 籌碼'
@@ -850,7 +882,7 @@ export class GameScene extends Phaser.Scene {
     ): void => {
       const result = results.get(spot);
       const lost = result?.kind === 'lose';
-      this.renderBetStack(stack, lost ? 0 : chips);
+      this.renderBetStack(stack, lost || (summary && this.payouts.collecting) ? 0 : chips);
       text.setText(!result ? stake : lost ? result.text : '');
       text.setColor(lost ? SHARED_SETTLE.colors.lose : '#ffe08a');
     };
@@ -871,7 +903,10 @@ export class GameScene extends Phaser.Scene {
     this.settleKey = key;
     this.feltPrints.forEach((print) => print.setAlpha(summary ? 0.12 : 0.5));
     if (summary) {
-      this.payouts.show(summary);
+      this.payouts.show(summary, {
+        jpCards: snap.communityCards.length > 0,
+        returned: snap.jackpotPending ? null : returnedAmount(snap),
+      });
     } else {
       this.payouts.clear();
     }

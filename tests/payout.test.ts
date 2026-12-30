@@ -3,15 +3,15 @@ import { ThreeCardPokerSession, type SessionSnapshot } from '../src/game/session
 import { resetJackpot } from '../src/jackpot/sharedJackpot';
 import { createRng } from '../src/rules/rng';
 import { settlementSummary, type SettledSpot } from '../src/ui/settlement';
-import { SHARED_BALANCE, SHARED_FOOTER } from '../src/ui/sharedLayout';
-import { tableLayout } from '../src/ui/tableLayout';
+import { SHARED_BALANCE, SHARED_COLLECT, SHARED_FOOTER, SHARED_PAYOUT, SHARED_SETTLE } from '../src/ui/sharedLayout';
+import { LAYOUT, tableLayout } from '../src/ui/tableLayout';
 import { stackedDeck } from './helpers';
 
 vi.mock('phaser', () => ({ default: {} }));
 const { breakdownAmount } = await import('../src/ui/chips');
 const {
-  PAYOUT_LIFT, PAYOUT_PILE_MAX, PAYOUT_TEXT, PAYOUT_TOTAL,
-  payoutChipSize, payoutItems, payoutPile, payoutPlaces, payoutSchedule,
+  PAYOUT_LIFT, PAYOUT_PILE_MAX, PAYOUT_TEXT, PAYOUT_TIMING, PAYOUT_TOTAL,
+  collectSchedule, dealerSpot, payoutChipSize, pushLabelX, returnedAmount, payoutItems, payoutPile, payoutPlaces, payoutSchedule,
 } = await import('../src/ui/payout');
 const { PayoutView } = await import('../src/ui/payoutView');
 
@@ -126,6 +126,8 @@ describe('the books', () => {
       if (random() < 0.5) session.toggleJackpot();
       session.start();
       if (session.snapshot().phase === 'decision') (random() < 0.75 ? session.playHand() : session.fold());
+      const bets = session.snapshot();
+      const staked = bets.ante + bets.pairPlus + bets.sixCard + bets.play + (bets.jackpotBet ? 100 : 0);
       if (session.snapshot().jackpotPending) session.revealJackpot();
       const snap = session.snapshot();
       const { settlement: s, jackpot } = snap;
@@ -143,6 +145,11 @@ describe('the books', () => {
       expect(total).toBe(s!.mainNet + jackpot!.net);
       expect(settlementSummary(snap)!.total).toBe(total);
       expect(snap.bankroll - before).toBe(total);
+      // 收回前左下顯示的是扣掉下注後的數字，加上收回總額剛好是真正的餘額
+      const returned = returnedAmount(snap);
+      const nonLosing = [s!.ante, s!.play, s!.pairPlus, s!.sixCard].filter(({ result }) => result === 'win' || result === 'push');
+      expect(returned).toBe(nonLosing.reduce((sum, { stake, net }) => sum + stake + net, 0) + s!.anteBonus.net + jackpot!.returned);
+      expect(snap.bankroll - returned).toBe(before - staked);
       session.nextRound();
     }
     // 每種結果都真的跑到過，這個比對才算數
@@ -154,66 +161,146 @@ describe('the books', () => {
 });
 
 describe('payout timing', () => {
-  it('collects first, then pays, and is done within a second and a half', () => {
-    const item = (spot: SettledSpot, kind: 'win' | 'lose') => ({ spot, kind, net: kind === 'win' ? 100 : -100, text: '' });
-    const mixed = payoutSchedule([item('ante', 'lose'), item('play', 'lose'), item('anteBonus', 'win'), item('pairPlus', 'win'), item('sixCard', 'win')]);
-    expect(mixed.winAt[0]).toBeGreaterThanOrEqual(300);
-    expect(mixed.end).toBeGreaterThanOrEqual(1000);
-    expect(mixed.end).toBeLessThanOrEqual(1500);
-    const allWin = payoutSchedule((['ante', 'play', 'anteBonus', 'pairPlus', 'sixCard'] as const).map((spot) => item(spot, 'win')));
-    expect(allWin.winAt[0]).toBe(0);
-    expect(allWin.end).toBeLessThanOrEqual(1500);
+  const item = (spot: SettledSpot, kind: 'win' | 'lose') => ({ spot, kind, net: kind === 'win' ? 100 : -100, text: '' });
+  const SPOTS = ['ante', 'play', 'anteBonus', 'pairPlus', 'sixCard'] as const;
+
+  it('collects first, then pays, and never takes longer than two seconds', () => {
+    // 每一種輸贏組合都算
+    for (let mask = 0; mask < 2 ** SPOTS.length; mask += 1) {
+      const items = SPOTS.map((spot, index) => item(spot, mask & (1 << index) ? 'win' : 'lose'));
+      const plan = payoutSchedule(items);
+      const swept = plan.collectAt.length > 0 ? Math.max(...plan.collectAt) + PAYOUT_TIMING.collect + PAYOUT_TIMING.fade : 0;
+      plan.winAt.forEach((at) => expect(at).toBeGreaterThanOrEqual(swept));
+      expect(plan.totalAt).toBe(plan.winAt.length > 0 ? Math.max(...plan.winAt) + PAYOUT_TIMING.push : swept);
+      expect(plan.end).toBeLessThanOrEqual(2000);
+      // JP 開牌的時間點沒變，主注要先派完
+      expect(plan.end).toBeLessThan(SHARED_SETTLE.popMs + SHARED_SETTLE.holdMs + SHARED_SETTLE.settleMs + 200);
+    }
+    expect(payoutSchedule(SPOTS.map((spot) => item(spot, 'win'))).winAt[0]).toBe(0);
+  });
+
+  it('gives every pile long enough to be seen crossing the table, one after another', () => {
+    expect(PAYOUT_TIMING.collect).toBeGreaterThanOrEqual(450);
+    expect(PAYOUT_TIMING.push).toBeGreaterThanOrEqual(500);
+    const { winAt } = payoutSchedule([item('ante', 'win'), item('play', 'win'), item('pairPlus', 'win')]);
+    expect(winAt[0]! < winAt[1]! && winAt[1]! < winAt[2]!).toBe(true);
   });
 });
 
 describe('payout places', () => {
   type Box = [left: number, top: number, right: number, bottom: number];
+  const HEIGHTS = [1200, 1226, 1280, 1385, 1440, 1558, 1600];
+  const CASES = HEIGHTS.flatMap((height) => [[height, true], [height, false]] as Array<[number, boolean]>);
   const apart = (a: Box, b: Box): boolean => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1];
   const disc = (x: number, y: number, r: number): Box => [x - r, y - r, x + r, y + r];
+  /** 方框到注區中心最近的一點，離中心各多遠。 */
+  const near = ([l, t, r, b]: Box, x: number, y: number) => [Math.max(l - x, 0, x - r), Math.max(t - y, 0, y - b)] as const;
+  const TEXT_HALF = PAYOUT_TEXT.win * 0.36 + PAYOUT_TEXT.stroke / 2;
 
-  it.each([1200, 1226, 1280, 1385, 1440, 1558, 1600])('keeps every pile and amount in the clear at height %i', (height) => {
+  const boxesOf = (height: number, jpCards: boolean) => {
     const l = tableLayout(height);
-    const places = payoutPlaces(l);
     const half = payoutChipSize(l.radius) * 0.4375;
-    const stake = l.radius * 2 * 0.89 * 0.4375;
+    const boxes = Object.entries(payoutPlaces(l, jpCards)).flatMap(([spot, { chip, text, tagY }]): Array<[string, Box]> => {
+      const pile: Box = [chip.x - half, chip.y - half - (PAYOUT_PILE_MAX - 1) * PAYOUT_LIFT, chip.x + half, chip.y + half];
+      const left = text.x - text.maxW * text.originX;
+      const word: Box = [left, text.y - TEXT_HALF, left + text.maxW, text.y + TEXT_HALF];
+      const tag: Box[] = tagY === undefined ? [] : [[text.x - 100, tagY - 11, text.x, tagY + 11]];
+      return [pile, word, ...tag].map((box) => [spot, box]);
+    });
+    return { l, half, boxes };
+  };
+
+  it.each(CASES)('keeps every pile and amount in the clear at height %i, JP cards %s', (height, jpCards) => {
+    const { l, boxes } = boxesOf(height, jpCards);
     const jpHalf = (l.cardHeight * l.jpCards.scale) / 2;
+    const stake = l.radius * 2 * 0.89 * 0.4375;
+    const row = (x: number, w: number): Box => [x - w / 2, height - 143, x + w / 2, height - 97];
     const fixed: Record<string, Box> = {
       cards: [0, 0, 720, l.playerBottom],
-      jpCards: [22, l.jpCards.y - jpHalf, 174, l.jpCards.y + jpHalf],
-      balance: [36, height - SHARED_BALANCE.fromBottom - 23, 251, height - SHARED_BALANCE.fromBottom + 23],
-      total: [PAYOUT_TOTAL.x - PAYOUT_TOTAL.w / 2, height - PAYOUT_TOTAL.fromBottom - 23, PAYOUT_TOTAL.x + PAYOUT_TOTAL.w / 2, height - PAYOUT_TOTAL.fromBottom + 23],
+      ...(jpCards ? { jpCards: [22, l.jpCards.y - jpHalf, 174, l.jpCards.y + jpHalf] as Box } : {}),
+      balance: row(SHARED_BALANCE.x, SHARED_BALANCE.w),
+      total: row(PAYOUT_TOTAL.x, PAYOUT_TOTAL.w),
       buttons: [0, height - SHARED_FOOTER.buttons.fromBottom - 32, 720, height],
       ante: disc(360, l.anteY, stake),
-      play: disc(360, l.play.y, stake),
-      pairPlus: disc(l.pair.x, l.pair.y, stake),
-      sixCard: disc(l.sixCard.x, l.sixCard.y, stake),
+      play: disc(360, l.play.y, l.play.box / 2),
     };
-    const boxes = Object.entries(places).flatMap(([spot, { chip, text }]): Array<[string, Box]> => {
-      const pile: Box = [chip.x - half, chip.y - half - (PAYOUT_PILE_MAX - 1) * PAYOUT_LIFT, chip.x + half, chip.y + half];
-      const textLeft = text.x - text.maxW * text.originX;
-      // 數字的實際筆畫高度約為字級的 0.72，上下再留描邊
-      const textHalf = PAYOUT_TEXT.win * 0.36 + PAYOUT_TEXT.stroke / 2;
-      const word: Box = [textLeft, text.y - textHalf, textLeft + text.maxW, text.y + textHalf];
-      return [[spot, pile], [spot, word]];
-    });
     for (const [spot, box] of boxes) {
+      const say = (name: string) => `${spot} ${box.map(Math.round)} / ${name}`;
       expect(box[0]).toBeGreaterThanOrEqual(18);
       expect(box[2]).toBeLessThanOrEqual(702);
-      for (const [name, other] of [...Object.entries(fixed), ...boxes]) {
-        if (name !== spot) expect(apart(box, other), `${spot} ${box.map(Math.round)} / ${name} ${other.map(Math.round)}`).toBe(true);
+      for (const [name, other] of Object.entries(fixed)) {
+        // JP 疊在自己的圓盤上，最下緣可以碰到 Ante 的菱形尖角，不碰籌碼最底那顆的中心
+        if (!(spot === 'jackpot' && name === 'ante')) expect(apart(box, other), say(name)).toBe(true);
+      }
+      for (const [name, other] of boxes) {
+        if (name !== spot) expect(apart(box, other), say(`${name} ${other.map(Math.round)}`)).toBe(true);
+      }
+      // 圓圈與菱形用真正的形狀比，含外框
+      for (const [name, at] of [['pairPlus', l.pair], ['sixCard', l.sixCard]] as const) {
+        expect(Math.hypot(...near(box, at.x, at.y)), say(`${name} circle`)).toBeGreaterThanOrEqual(l.radius);
+      }
+      if (spot !== 'jackpot') {
+        const [dx, dy] = near(box, 360, l.anteY);
+        expect(dx + dy, say('ante diamond')).toBeGreaterThanOrEqual(l.diamondHalf);
+        expect(Math.hypot(...near(box, 360, l.jpY)), say('jp disc')).toBeGreaterThanOrEqual(l.radius);
       }
     }
+  });
+
+  it.each(CASES)('pays on the agreed side of each spot at height %i, JP cards %s', (height, jpCards) => {
+    const { l, half } = boxesOf(height, jpCards);
+    const p = payoutPlaces(l, jpCards);
+    const right = (spot: SettledSpot) => p[spot].chip.x + half;
+    expect(right('pairPlus')).toBeLessThan(l.pair.x - l.radius);
+    expect(right('ante')).toBeLessThan(360 - l.diamondHalf);
+    expect(right('play')).toBeLessThan(360 - l.play.box / 2);
+    expect(p.sixCard.chip.x - half).toBeGreaterThan(l.sixCard.x + l.radius);
+    // 貼著注區，不會跟到隔壁去；沒有 JP 牌時 Pair Plus 就在正左邊
+    expect(p.ante.chip.y - l.anteY).toBeLessThan(l.diamondHalf);
+    expect(p.play.chip.y - l.play.y).toBeLessThan(l.play.box / 2);
+    if (!jpCards) expect(p.pairPlus.chip.y).toBe(l.pair.y);
+    // Ante Bonus 在 Ante 派彩的更左、更下方
+    expect(right('anteBonus')).toBeLessThan(p.ante.chip.x - half);
+    expect(p.anteBonus.chip.y).toBeGreaterThan(p.ante.chip.y);
+    expect(p.jackpot.chip.x).toBe(360);
+  });
+
+  it('marks a push on the right, away from the winnings', () => {
+    const l = tableLayout(1558);
+    expect(pushLabelX(l, 'ante')).toBeGreaterThan(360 + l.diamondHalf);
+    expect(pushLabelX(l, 'play')).toBeGreaterThan(360 + l.play.box / 2);
+  });
+});
+
+describe('dealer spot', () => {
+  it.each([1200, 1280, 1440, 1558, 1600])('is the middle of the lower edge of the dealer cards at height %i', (height) => {
+    const l = tableLayout(height);
+    expect(dealerSpot(l)).toEqual({ x: 360, y: l.dealerY + l.cardHeight / 2 });
+    // 每一注都要從玩家的牌上方滑過整張桌面，不是在注區旁冒出來
+    Object.values(payoutPlaces(l, true)).forEach(({ chip }) => expect(chip.y - dealerSpot(l).y).toBeGreaterThan(l.cardHeight));
   });
 });
 
 describe('payout view', () => {
+  interface Node { kind: string; value: string; x: number; y: number; alpha: number; visible: boolean; list: Array<{ kind: string }> }
+  interface Tween {
+    targets: Node; x?: number; y?: number; alpha?: number; scale?: number; value?: number;
+    delay?: number; duration: number; ease?: string; onStart?: () => void; onUpdate?: () => void; onComplete?: () => void;
+  }
+
   /** 只記錄物件與動畫的假場景。 */
   function fakeScene() {
-    const tweens: Array<{ targets: unknown }> = [];
+    const tweens: Tween[] = [];
     const killed: unknown[] = [];
+    const timers: Array<{ ms: number; run: () => void; removed: boolean }> = [];
     const make = (kind: string, data: Record<string, unknown> = {}) => {
-      const node: Record<string, unknown> = { kind, width: 50, ...data };
-      const self = new Proxy(node, {
+      const node: Record<string, unknown> = {
+        kind, width: 50, alpha: 1, visible: true, ...data,
+        setPosition: (x: number, y: number) => Object.assign(node, { x, y }) && self,
+        setAlpha: (alpha: number) => Object.assign(node, { alpha }) && self,
+        setVisible: (visible: boolean) => Object.assign(node, { visible }) && self,
+      };
+      const self: unknown = new Proxy(node, {
         get: (target, key: string) => (key in target ? target[key] : key === 'then' ? undefined : () => self),
       });
       return self;
@@ -232,15 +319,62 @@ describe('payout view', () => {
         text: (_x: number, _y: number, value: string) => make('text', { value }),
         image: (_x: number, _y: number, key: string) => make('image', { key }),
         graphics: () => make('graphics'),
+        ellipse: () => make('shadow'),
       },
-      tweens: { add: (config: { targets: unknown }) => tweens.push(config), killTweensOf: (list: unknown[]) => killed.push(...list) },
+      tweens: { add: (config: Tween) => tweens.push(config), killTweensOf: (list: unknown[]) => killed.push(...list) },
+      time: {
+        delayedCall: (ms: number, run: () => void) => {
+          const timer = { ms, run, removed: false, remove: () => { timer.removed = true; } };
+          timers.push(timer);
+          return timer;
+        },
+      },
     };
     const rootNode = make('root', { add: (part: unknown) => root.push(part), removeAll: () => { root.length = 0; } });
     const words = () => (root as Array<{ kind: string; value: string }>).filter(({ kind }) => kind === 'text').map(({ value }) => value);
-    return { scene, root, tweens, killed, words };
+    return { scene, root, tweens, killed, timers, words };
   }
-  const build = (scene: unknown) =>
-    new PayoutView(scene as never, 1558, { x: 360, y: 300 }, { ante: { x: 360, y: 1 } as never, play: { x: 360, y: 2 } as never });
+  const stack = (x: number, y: number, chips = 1) => ({ x, y, list: Array.from({ length: chips }, () => ({ texture: { key: 'chip-100' } })) }) as never;
+  const build = (scene: unknown, hooks: ConstructorParameters<typeof PayoutView>[3] = { onCollect: () => {}, onBanked: () => {} }) =>
+    new PayoutView(scene as never, 1558, { ante: stack(360, 901), play: stack(360, 1002), pairPlus: stack(236, 800, 0) }, hooks);
+  const show = (view: InstanceType<typeof PayoutView>, snap: SessionSnapshot) =>
+    view.show(settlementSummary(snap)!, { jpCards: snap.communityCards.length > 0, returned: snap.jackpotPending ? null : returnedAmount(snap) });
+  const dealer = dealerSpot(LAYOUT);
+  const travels = (tweens: Tween[]) => tweens.filter(({ x, y }) => x !== undefined && y !== undefined);
+
+  it('slides winnings from the dealer to the spot, then pops the amount', () => {
+    const { scene, tweens } = fakeScene();
+    show(build(scene), round('Kh Kd Tc Qh 9d 7c', { ante: true }).snapshot());
+    const pushes = travels(tweens);
+    const places = payoutPlaces(LAYOUT, false);
+    expect(pushes.map(({ x, y }) => ({ x, y }))).toEqual([places.ante.chip, places.play.chip]);
+    pushes.forEach((push) => {
+      expect([push.targets.x, push.targets.y]).toEqual([dealer.x, dealer.y]);
+      // 出發就是完整的籌碼，不靠淡入
+      expect(push.alpha).toBeUndefined();
+      expect([push.targets.alpha, push.targets.visible]).toEqual([1, false]);
+      push.onStart!();
+      expect(push.targets.visible).toBe(true);
+      expect(push.ease).toMatch(/easeOut$/);
+      expect(push.targets.list[0]!.kind).toBe('shadow');
+    });
+    const amounts = tweens.filter(({ targets }) => targets.kind === 'text' && targets.value.startsWith('+'));
+    expect(amounts.map(({ delay }) => delay)).toEqual(pushes.map(({ delay, duration }) => delay! + duration));
+  });
+
+  it('slides lost chips all the way to the dealer before they fade', () => {
+    const { scene, tweens } = fakeScene();
+    show(build(scene), round('Kh 9d 5c Ah Ad 7c', { ante: true }).snapshot());
+    const sweeps = travels(tweens);
+    expect(sweeps.map(({ targets }) => [targets.x, targets.y])).toEqual([[360, 901], [360, 1002]]);
+    sweeps.forEach((sweep) => {
+      expect([sweep.x, sweep.y]).toEqual([dealer.x, dealer.y]);
+      expect([sweep.alpha, sweep.targets.alpha, sweep.targets.visible]).toEqual([undefined, 1, true]);
+      expect(sweep.ease).toMatch(/easeOut$/);
+      const fade = tweens.find(({ targets, alpha }) => targets === sweep.targets && alpha === 0)!;
+      expect(fade.delay).toBe(sweep.delay! + sweep.duration);
+    });
+  });
 
   it('pays the jackpot later without paying the rest again', () => {
     resetJackpot();
@@ -249,29 +383,276 @@ describe('payout view', () => {
     const session = find({ ante: true, jackpot: true }, flush);
     const { scene, words } = fakeScene();
     const view = build(scene);
-    view.show(settlementSummary(session.snapshot())!);
+    show(view, session.snapshot());
     const main = words();
     expect(main.some((word) => word.startsWith('+'))).toBe(true);
     session.revealJackpot();
     const { jackpot } = session.snapshot();
-    view.show(settlementSummary(session.snapshot())!);
+    show(view, session.snapshot());
     expect(words().slice(main.length)).toEqual([`+${jackpot!.net.toLocaleString('zh-TW')}`]);
   });
 
   it('clears the table at once, even halfway through', () => {
     const session = round('Kh Kd Tc Qh 9d 7c', { ante: true });
-    const { scene, root, killed, words } = fakeScene();
+    const { scene, root, tweens, killed, words } = fakeScene();
     const view = build(scene);
-    view.show(settlementSummary(session.snapshot())!);
+    show(view, session.snapshot());
     const before = [...root];
     expect(before.length).toBeGreaterThan(0);
     view.clear();
     expect(root).toHaveLength(0);
     expect(before.every((part) => killed.includes(part))).toBe(true);
+    // 連移動中的影子在內，沒有動畫留下來
+    expect(tweens.every(({ targets }) => killed.includes(targets))).toBe(true);
     session.nextRound();
     expect(settlementSummary(session.snapshot())).toBeNull();
     // 下一局同一個注區要能再派一次
-    view.show(settlementSummary(round('Kh Kd Tc Qh 9d 7c', { ante: true }).snapshot())!);
+    show(view, round('Kh Kd Tc Qh 9d 7c', { ante: true }).snapshot());
     expect(words().length).toBeGreaterThan(0);
+  });
+
+  it('collects stakes and winnings into the balance and counts up to the bankroll', () => {
+    const snap = round('Kh Kd Tc Qh 9d 7c', { ante: true }).snapshot();
+    const { scene, root, tweens, timers } = fakeScene();
+    const calls: number[] = [];
+    let taken = 0;
+    const view: InstanceType<typeof PayoutView> = build(scene, { onCollect: () => { taken += 1; }, onBanked: () => { calls.push(view.banked); } });
+    show(view, snap);
+    expect(timers.map(({ ms }) => ms)).toEqual([payoutSchedule(itemsOf(snap)).end + SHARED_COLLECT.pauseMs]);
+    expect([view.collecting, view.banked, taken]).toEqual([false, 0, 0]);
+    tweens.length = 0;
+    timers[0]!.run();
+    expect([view.collecting, taken]).toEqual([true, 1]);
+    const box = { x: SHARED_BALANCE.x, y: 1558 - SHARED_BALANCE.fromBottom };
+    const flights = tweens.filter(({ x }) => x === box.x);
+    // 兩注原注加兩疊賠付，一疊一疊錯開
+    expect(flights.map(({ y, scale }) => [y, scale])).toEqual(Array(4).fill([box.y, SHARED_COLLECT.endScale]));
+    expect(flights.map(({ delay }) => delay)).toEqual([0, 50, 100, 150]);
+    const float = (root as Node[]).filter(({ kind }) => kind === 'container').at(-1)!;
+    expect(float.list.map((part) => (part as Node).value)).toContain('+400');
+    const roll = tweens.find(({ value }) => value !== undefined)!;
+    expect([roll.value, roll.delay]).toEqual([400, SHARED_COLLECT.flyMs]);
+    roll.onComplete!();
+    expect(calls.at(-1)).toBe(400);
+    expect(snap.bankroll - returnedAmount(snap) + view.banked).toBe(snap.bankroll);
+  });
+
+  it('collects nothing when everything lost, and waits for the jackpot', () => {
+    const lost = fakeScene();
+    show(build(lost.scene), round('Kh 9d 5c Ah Ad 7c', { ante: true }).snapshot());
+    expect(lost.timers.map(({ ms }) => ms)).toEqual([payoutSchedule(itemsOf(round('Kh 9d 5c Ah Ad 7c', { ante: true }).snapshot())).end]);
+    lost.timers[0]!.run();
+    expect(lost.timers).toHaveLength(1);
+
+    const session = round('Kh Kd Tc Qh 9d 7c 2s 3h', { ante: true, jackpot: true });
+    const { scene, timers } = fakeScene();
+    const view = build(scene);
+    show(view, session.snapshot());
+    timers[0]!.run();
+    expect([timers.length, view.collecting]).toEqual([1, false]);
+    session.revealJackpot();
+    show(view, session.snapshot());
+    timers[1]!.run();
+    expect(view.collecting).toBe(true);
+  });
+
+  describe('with a jackpot win', () => {
+    const JP_WIN = '2h 5h 9h Qs 8d 3c Jh Kh';
+    const celebrate = (deck: string, options: { reduced?: boolean; fold?: boolean; jackpot?: boolean } = {}) => {
+      const session = round(deck, { ante: true, jackpot: options.jackpot ?? true }, options.fold ? 'fold' : 'play');
+      const { scene, timers } = fakeScene();
+      const celebration = { play: vi.fn(), stop: vi.fn() };
+      const view = build(scene, { onCollect: () => {}, onBanked: () => {}, ...(options.reduced ? {} : { celebration }) });
+      if (session.snapshot().jackpotPending && !options.fold) {
+        show(view, session.snapshot());
+        timers.shift()!.run();
+        expect([timers.length, view.collecting, celebration.play.mock.calls.length]).toEqual([0, false, 0]);
+      }
+      if (session.snapshot().jackpotPending) session.revealJackpot();
+      show(view, session.snapshot());
+      return { view, timers, celebration, session };
+    };
+
+    it('celebrates as the jackpot amount pops, and collects only afterwards', () => {
+      const { view, timers, celebration } = celebrate(JP_WIN);
+      expect(timers.map(({ ms }) => ms)).toEqual([PAYOUT_TIMING.push]);
+      timers[0]!.run();
+      expect(celebration.play).toHaveBeenCalledTimes(1);
+      expect(celebration.play.mock.calls[0]![0]).toEqual(payoutPlaces(LAYOUT, true).jackpot.chip);
+      expect(view.collecting).toBe(false);
+      (celebration.play.mock.calls[0]![1] as () => void)();
+      expect(view.collecting).toBe(true);
+    });
+
+    it.each([
+      ['the jackpot loses', 'Kh Kd Tc Qh 9d 7c 2s 3h', {}],
+      ['the hand is folded', JP_WIN, { fold: true }],
+      ['no jackpot was bet', 'Kh Kd Tc Qh 9d 7c', { jackpot: false }],
+    ])('does not when %s', (_name, deck, options) => {
+      const { timers, celebration } = celebrate(deck, options);
+      timers.forEach(({ run }) => run());
+      expect(celebration.play).not.toHaveBeenCalled();
+    });
+
+    it('goes straight to collecting with reduced motion, and stops when cleared', () => {
+      const calm = celebrate(JP_WIN, { reduced: true });
+      calm.timers[0]!.run();
+      expect(calm.view.collecting).toBe(true);
+      const { view, timers, celebration } = celebrate(JP_WIN);
+      view.clear();
+      expect(timers[0]!.removed).toBe(true);
+      expect(celebration.stop).toHaveBeenCalled();
+    });
+  });
+
+  describe('in order', () => {
+    const finish = (tweens: Tween[]) => Math.max(...tweens.map(({ delay = 0, duration }) => delay + duration));
+
+    it('pays only after every lost chip is gone, and collects only after every amount', () => {
+      const session = find({ ante: true, pairPlus: true, sixCard: true }, ({ settlement: s }) => s!.ante.result === 'lose' && s!.pairPlus.net > 0);
+      const { scene, tweens, timers } = fakeScene();
+      const view = build(scene);
+      show(view, session.snapshot());
+      const sweeps = travels(tweens).filter(({ x, y }) => x === dealer.x && y === dealer.y);
+      const pushes = travels(tweens).filter((tween) => !sweeps.includes(tween));
+      expect([sweeps.length > 0, pushes.length > 0]).toEqual([true, true]);
+      const swept = finish(tweens.filter(({ targets }) => sweeps.some((sweep) => sweep.targets === targets)));
+      pushes.forEach(({ delay }) => expect(delay).toBeGreaterThanOrEqual(swept));
+      expect(timers[0]!.ms).toBeGreaterThanOrEqual(finish(tweens));
+    });
+
+    it('leaves a push where it is until the chips are collected', () => {
+      const snap = find({ ante: true }, ({ settlement: s }) => s!.ante.result === 'push').snapshot();
+      const { scene, tweens, timers, words } = fakeScene();
+      const view = build(scene);
+      show(view, snap);
+      expect(travels(tweens)).toHaveLength(0);
+      expect(words()).toContain('平手');
+      timers[0]!.run();
+      expect(travels(tweens).length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('skipping', () => {
+    const start = (snap: SessionSnapshot) => {
+      const stage = fakeScene();
+      const busy: boolean[] = [];
+      const hooks = { onCollect: vi.fn(), onBanked: vi.fn(), onBusy: (on: boolean) => { busy.push(on); }, celebration: { play: vi.fn(), stop: vi.fn() } };
+      const view = build(stage.scene, hooks);
+      show(view, snap);
+      const nodes = () => stage.root as Node[];
+      const chips = () => nodes().filter(({ kind, list, visible, alpha }) => kind === 'container' && list[0]?.kind === 'shadow' && visible && alpha > 0);
+      return { ...stage, view, busy, hooks, nodes, chips };
+    };
+    const winner = () => round('Kh Kd Tc Qh 9d 7c', { ante: true }).snapshot();
+
+    it.each(['paying', 'collecting'])('goes straight to the end while %s', (stage) => {
+      const snap = winner();
+      const { view, timers, tweens, killed, busy, hooks, nodes, chips } = start(snap);
+      expect(busy).toEqual([true]);
+      if (stage === 'collecting') timers[0]!.run();
+      view.skip();
+      expect(busy.at(-1)).toBe(false);
+      expect([view.collecting, view.banked]).toEqual([true, returnedAmount(snap)]);
+      expect(hooks.onCollect).toHaveBeenCalled();
+      expect(hooks.onBanked).toHaveBeenCalled();
+      expect(hooks.celebration.stop).toHaveBeenCalled();
+      expect(timers.at(-1)!.removed).toBe(true);
+      expect(tweens.every(({ targets }) => killed.includes(targets))).toBe(true);
+      expect(chips()).toHaveLength(0);
+      // 各區金額與合計留著，收回的浮字不留
+      expect(nodes().filter(({ kind, value }) => kind === 'text' && value.startsWith('+')).every(({ alpha }) => alpha === 1)).toBe(true);
+      const boxes = nodes().filter(({ kind, list }) => kind === 'container' && list[0]?.kind !== 'shadow');
+      expect(boxes.map(({ alpha }) => alpha)).toEqual(stage === 'collecting' ? [1, 0] : [1]);
+    });
+
+    it('stops at the paid table while the jackpot is still to come', () => {
+      const session = round('2h 5h 9h Qs 8d 3c Jh Kh', { ante: true, jackpot: true });
+      const { view, hooks, chips } = start(session.snapshot());
+      view.skip();
+      const places = payoutPlaces(LAYOUT, true);
+      expect(chips().map(({ x, y }) => ({ x, y }))).toEqual([places.ante.chip, places.play.chip]);
+      expect([view.collecting, view.banked, hooks.onCollect.mock.calls.length]).toEqual([false, 0, 0]);
+      // JP 開完照常派彩，再點一下才全部收完
+      session.revealJackpot();
+      show(view, session.snapshot());
+      expect(view.collecting).toBe(false);
+      view.skip();
+      expect(chips()).toHaveLength(0);
+      expect([view.banked, hooks.celebration.play.mock.calls.length]).toEqual([returnedAmount(session.snapshot()), 0]);
+    });
+
+    it('has nothing to collect when everything lost', () => {
+      const { view, busy, hooks, chips } = start(round('Kh 9d 5c Ah Ad 7c', { ante: true }).snapshot());
+      view.skip();
+      expect([chips().length, view.collecting, view.banked, busy.at(-1)]).toEqual([0, false, 0, false]);
+      expect(hooks.onCollect).not.toHaveBeenCalled();
+    });
+  });
+
+  it('drops the collection at once on the next round', () => {
+    const { scene, root, tweens, killed, timers } = fakeScene();
+    const view = build(scene);
+    show(view, round('Kh Kd Tc Qh 9d 7c', { ante: true }).snapshot());
+    view.clear();
+    expect(timers[0]!.removed).toBe(true);
+    show(view, round('Kh Kd Tc Qh 9d 7c', { ante: true }).snapshot());
+    timers[1]!.run();
+    expect(view.collecting).toBe(true);
+    view.clear();
+    expect(timers.at(-1)!.removed).toBe(true);
+    expect([view.collecting, view.banked, root.length]).toEqual([false, 0, 0]);
+    expect(tweens.every(({ targets }) => killed.includes(targets))).toBe(true);
+  });
+});
+
+describe('collecting the chips', () => {
+  // 兩個遊戲的測試都寫死同一組數字，只改一邊就會紅
+  it('uses the values agreed with the other table', () => {
+    expect(SHARED_COLLECT).toEqual({
+      pauseMs: 600, flyMs: 450, staggerMs: 50, ease: 'Quad.easeOut', endScale: 0.35, fadeFrom: 0.7, rollMs: 600,
+      float: {
+        x: 143, fromBottom: 172, fontSize: 38, color: '#ffe082', stroke: '#1c0a0c', strokeWidth: 8, h: 44, padX: 16, rise: 16, popMs: 200, fadeMs: 200,
+      },
+    });
+    expect(SHARED_PAYOUT).toEqual({
+      pileMax: 5, lift: 7, timing: { collect: 450, collectStagger: 60, push: 600, stagger: 100, fade: 100, pop: 200 }, ease: 'Quad.easeOut',
+      shadow: { x: 7, y: 15, alpha: 0.42 }, text: { win: 42, push: 32, tag: 18, stroke: 8, outline: '#1c0a0c' },
+      total: { x: 476, fromBottom: 120, w: 408, h: 44, fontSize: 32, noteSize: 18 },
+    });
+  });
+
+  it('ends within three and a half seconds of the first chip moving', () => {
+    const item = (spot: SettledSpot, kind: 'win' | 'lose') => ({ spot, kind, net: kind === 'win' ? 100 : -100, text: '' });
+    const spots = ['ante', 'play', 'anteBonus', 'pairPlus', 'sixCard'] as const;
+    for (let mask = 1; mask < 32; mask += 1) {
+      const items = spots.map((spot, index) => item(spot, mask & (1 << index) ? 'win' : 'lose'));
+      const wins = items.filter(({ kind }) => kind === 'win');
+      const piles = wins.length + wins.filter(({ spot }) => spot !== 'anteBonus').length;
+      expect(payoutSchedule(items).end + SHARED_COLLECT.pauseMs + collectSchedule(piles).end).toBeLessThanOrEqual(3500);
+    }
+    // 數字開始加的時候第一疊已經到框，全部收完、加完才淡出
+    const { flyAt, rollAt, fadeAt } = collectSchedule(9);
+    expect(rollAt).toBe(SHARED_COLLECT.flyMs);
+    expect(fadeAt).toBeGreaterThanOrEqual(Math.max(flyAt.at(-1)! + SHARED_COLLECT.flyMs, rollAt + SHARED_COLLECT.rollMs));
+  });
+
+  it('counts a push and the side bets after a fold as money back', () => {
+    const push = find({ ante: true }, ({ settlement: s }) => s!.ante.result === 'push').snapshot();
+    expect(returnedAmount(push)).toBe(200);
+    const fold = find({ ante: true, pairPlus: true }, ({ settlement: s }) => s!.pairPlus.net === 100, 'fold').snapshot();
+    expect(returnedAmount(fold)).toBe(200);
+    expect(fold.bankroll).toBe(10_000);
+  });
+
+  it('takes a bet off the balance when placed and gives it back when cleared', () => {
+    const session = new ThreeCardPokerSession({ bankroll: 10_000, seed: 1 });
+    session.placeBet('ante');
+    session.placeBet('pairPlus');
+    expect(session.snapshot().bankroll).toBe(9800);
+    session.clearSpot('ante');
+    expect(session.snapshot().bankroll).toBe(9900);
+    session.clearBets();
+    expect(session.snapshot().bankroll).toBe(10_000);
   });
 });

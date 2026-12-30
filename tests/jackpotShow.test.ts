@@ -50,6 +50,7 @@ class Item {
   setDepth() { return this; }
   setVisible() { return this; }
   setInteractive() { return this; }
+  on() { return this; }
   setDisplaySize() { return this; }
   lineStyle() { this.name = 'frame'; return this; }
   fillStyle() { this.name = 'shade'; return this; }

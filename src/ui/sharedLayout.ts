@@ -87,6 +87,57 @@ export const SHARED_LONG_PRESS = {
   ring: { offset: 7, width: 7, color: 0xffe082, alpha: 1, track: 0x07211a, trackAlpha: 0.7 },
 } as const;
 
+/** 賭場式派彩（決策者 2026-12-30 16:27、16:30）：先收輸的，再從莊家推贏的到注區旁。 */
+export const SHARED_PAYOUT = {
+  /** 一疊最多幾顆、每顆往上錯開多少；超過就看旁邊的數字。 */
+  pileMax: 5,
+  lift: 7,
+  /** collect、push 是滑過桌面的時間；fade 是收到莊家後才淡出；pop 是金額彈出（毫秒）。 */
+  timing: { collect: 450, collectStagger: 60, push: 600, stagger: 100, fade: 100, pop: 200 },
+  ease: 'Quad.easeOut',
+  /** 移動中的影子，到位時收掉。 */
+  shadow: { x: 7, y: 15, alpha: 0.42 },
+  /** 注區旁的字級與最粗的描邊。 */
+  text: { win: 42, push: 32, tag: 18, stroke: 8, outline: '#1c0a0c' },
+  /** 「本局」合計那一行，跟左下籌碼同一個高度。 */
+  total: { x: 476, fromBottom: 120, w: 408, h: 44, fontSize: 32, noteSize: 18 },
+} as const;
+
+/** 派彩看完後，玩家的籌碼全部收回左下「籌碼」框（決策者 2026-12-30 16:32）。 */
+export const SHARED_COLLECT = {
+  /** 派彩全部到位後停多久才開始收（毫秒）。 */
+  pauseMs: 600,
+  /** 每一疊飛多久、下一疊晚多久出發。 */
+  flyMs: 450,
+  staggerMs: 50,
+  ease: 'Quad.easeOut',
+  /** 到框時縮到多大；路程最後這一段才淡掉。 */
+  endScale: 0.35,
+  fadeFrom: 0.7,
+  /** 第一疊到框時開始加，數字滾動多久。 */
+  rollMs: 600,
+  /** 框上方的「+收回總額」：開始收就浮出，數字加完後淡出。底色與籌碼框相同、沒有框線。 */
+  float: { x: 143, fromBottom: 172, fontSize: 38, color: '#ffe082', stroke: '#1c0a0c', strokeWidth: 8, h: 44, padX: 16, rise: 16, popMs: 200, fadeMs: 200 },
+} as const;
+
+/** 中 JP 的小煙火（決策者 2026-12-30 16:43）：畫在桌布上、牌與籌碼底下，JP 金額彈出時開始。 */
+export const SHARED_FIREWORKS = {
+  /** 全長，放完才開始收回籌碼（毫秒）。 */
+  ms: 1800,
+  /** 每一朵幾顆火花；全部朵數乘起來不超過 150。 */
+  perBurst: 24,
+  /** 第一朵在 JP 注區，之後各朵的位置是舞台寬高的比例，at 是第幾毫秒綻放。 */
+  bursts: [
+    { at: 180, x: 0.84, y: 0.76 },
+    { at: 360, x: 0.16, y: 0.72 },
+    { at: 540, x: 0.66, y: 0.87 },
+    { at: 720, x: 0.5, y: 0.05 },
+    { at: 1000, x: 0.86, y: 0.62 },
+  ],
+  colors: [0xffe082, 0xff8a65, 0x8fdcff, 0xf48fb1, 0xfff8e1],
+  spark: { size: 28, lifeMs: 800, speedMin: 90, speedMax: 320, gravity: 170, alpha: 0.95, endScale: 0.3 },
+} as const;
+
 /** 一排 count 顆按鈕的中心 x。 */
 export function buttonRow(count: number): number[] {
   const { w, gap } = SHARED_FOOTER.buttons;
