@@ -164,3 +164,19 @@ export function buttonRow(count: number): number[] {
   const { w, gap } = SHARED_FOOTER.buttons;
   return Array.from({ length: count }, (_, i) => 360 + (i - (count - 1) / 2) * (w + gap));
 }
+
+/**
+ * JP 感應燈亮起時的樣子，尺寸都是 JP 圓半徑的倍數（決策者 2026-12-30 19:03）。
+ * 燈與光暈的畫法、脈動跟另一款相同；光暈收在圓盤裡，脈動到最大也不超出。
+ */
+export const SHARED_JP_LAMP = {
+  /** 沒亮時看得到的紅色圓盤。 */
+  disc: 0.875,
+  lamp: 0.76,
+  /** 光暈脈動到最大時的外緣。 */
+  reach: 0.875,
+  pulse: 1.14,
+  pulseMs: 700,
+  lampStops: [[0, '#ffb09a'], [0.28, '#ff5240'], [0.72, '#e31420'], [0.94, '#93060f'], [1, '#5d0208']],
+  glowStops: [[0, 'rgba(255,60,50,0.75)'], [0.8, 'rgba(255,50,45,0.6)'], [1, 'rgba(255,40,40,0)']],
+} as const;

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/game';
+import { SHARED_JP_LAMP } from './sharedLayout';
 
 export function ensureTableTextures(scene: Phaser.Scene): void {
   if (!scene.textures.exists('table-felt')) {
@@ -12,29 +13,51 @@ export function ensureTableTextures(scene: Phaser.Scene): void {
   ensureJpSensorTextures(scene);
 }
 
-export function ensureJpSensorTextures(scene: Phaser.Scene): void {
-  (['dark', 'lit'] as const).forEach((look) => {
-    const key = `jp-sensor-${look}`;
+/** JP 感應器各部分的半徑，radius 是 JP 圓的半徑。脈動到最大時光也不會超出圓盤。 */
+export function jpLampRadii(radius: number): { disc: number; lamp: number; glow: number; reach: number } {
+  const { disc, lamp, reach, pulse } = SHARED_JP_LAMP;
+  return { disc: radius * disc, lamp: radius * lamp, glow: (radius * reach) / pulse, reach: radius * reach };
+}
+
+function ensureJpSensorTextures(scene: Phaser.Scene): void {
+  const add = (key: string, draw: (ctx: CanvasRenderingContext2D) => void): void => {
     if (scene.textures.exists(key)) {
       return;
     }
     const canvas = document.createElement('canvas');
     canvas.width = 192;
     canvas.height = 192;
-    drawJpSensor(canvas, look === 'lit');
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      draw(ctx);
+    }
     scene.textures.addCanvas(key, canvas);
+  };
+  add('jp-sensor-dark', drawJpSensor);
+  add('jp-lamp', (ctx) => {
+    drawDisc(ctx, 96, SHARED_JP_LAMP.lampStops);
+    ctx.fillStyle = 'rgba(255, 235, 225, 0.5)';
+    ctx.beginPath();
+    ctx.ellipse(96 * 0.72, 96 * 0.5, 96 * 0.3, 96 * 0.14, -0.5, 0, Math.PI * 2);
+    ctx.fill();
   });
+  add('jp-glow', (ctx) => drawDisc(ctx, 96, SHARED_JP_LAMP.glowStops));
 }
 
-function drawJpSensor(canvas: HTMLCanvasElement, lit: boolean): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    return;
-  }
+/** 填滿整張貼圖的圓，顏色由圓心往外漸變。 */
+function drawDisc(ctx: CanvasRenderingContext2D, r: number, stops: ReadonlyArray<readonly [number, string]>): void {
+  const fill = ctx.createRadialGradient(r, r, 0, r, r, r);
+  stops.forEach(([at, color]) => fill.addColorStop(at, color));
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.arc(r, r, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** 沒亮的感應器。 */
+function drawJpSensor(ctx: CanvasRenderingContext2D): void {
   const cx = 96;
   const cy = 96;
-
-  ctx.clearRect(0, 0, 192, 192);
 
   ctx.beginPath();
   ctx.ellipse(cx + 4, cy + 10, 78, 70, 0, 0, Math.PI * 2);
@@ -42,18 +65,18 @@ function drawJpSensor(canvas: HTMLCanvasElement, lit: boolean): void {
   ctx.fill();
 
   const rim = ctx.createRadialGradient(cx - 18, cy - 22, 12, cx, cy, 86);
-  rim.addColorStop(0, lit ? '#ff8a80' : '#a33a34');
-  rim.addColorStop(0.55, lit ? '#d41818' : '#6a1414');
-  rim.addColorStop(1, lit ? '#7a0c0c' : '#3a0a0a');
+  rim.addColorStop(0, '#a33a34');
+  rim.addColorStop(0.55, '#6a1414');
+  rim.addColorStop(1, '#3a0a0a');
   ctx.beginPath();
   ctx.arc(cx, cy, 84, 0, Math.PI * 2);
   ctx.fillStyle = rim;
   ctx.fill();
 
   const body = ctx.createRadialGradient(cx - 22, cy - 26, 10, cx, cy + 6, 70);
-  body.addColorStop(0, lit ? '#ff6a60' : '#8a2420');
-  body.addColorStop(0.45, lit ? '#ff2a22' : '#7a1616');
-  body.addColorStop(1, lit ? '#b01010' : '#4a0c0c');
+  body.addColorStop(0, '#8a2420');
+  body.addColorStop(0.45, '#7a1616');
+  body.addColorStop(1, '#4a0c0c');
   ctx.beginPath();
   ctx.arc(cx, cy, 70, 0, Math.PI * 2);
   ctx.fillStyle = body;
@@ -61,21 +84,21 @@ function drawJpSensor(canvas: HTMLCanvasElement, lit: boolean): void {
 
   ctx.beginPath();
   ctx.arc(cx, cy, 70, 0, Math.PI * 2);
-  ctx.strokeStyle = lit ? 'rgba(255, 210, 200, 0.85)' : 'rgba(180, 70, 64, 0.7)';
+  ctx.strokeStyle = 'rgba(180, 70, 64, 0.7)';
   ctx.lineWidth = 4;
   ctx.stroke();
 
   ctx.beginPath();
   ctx.arc(cx - 16, cy - 20, 22, 0, Math.PI * 2);
-  ctx.fillStyle = lit ? 'rgba(255,255,255,0.28)' : 'rgba(255,220,210,0.12)';
+  ctx.fillStyle = 'rgba(255,220,210,0.12)';
   ctx.fill();
 
   ctx.beginPath();
   ctx.arc(cx, cy - 4, 22, 0, Math.PI * 2);
-  ctx.fillStyle = lit ? '#ffe8e4' : '#9a2424';
+  ctx.fillStyle = '#9a2424';
   ctx.fill();
   ctx.lineWidth = 3;
-  ctx.strokeStyle = lit ? '#ffffff' : 'rgba(240, 176, 168, 0.45)';
+  ctx.strokeStyle = 'rgba(240, 176, 168, 0.45)';
   ctx.stroke();
 }
 

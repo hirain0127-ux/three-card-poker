@@ -50,9 +50,9 @@ import { PayoutView } from '../ui/payoutView';
 import { settlementSummary, type SettledSpot, type SettlementSummary } from '../ui/settlement';
 import { ButtonSwapGuard } from '../ui/buttonSwapGuard';
 import { footerButtons, type FooterButton } from '../ui/footerButtons';
-import { SHARED_FOOTER, SHARED_SETTLE } from '../ui/sharedLayout';
+import { SHARED_FOOTER, SHARED_JP_LAMP, SHARED_SETTLE } from '../ui/sharedLayout';
 import { SqueezeView } from '../ui/squeezeView';
-import { ensureTableTextures } from '../ui/tableArt';
+import { ensureTableTextures, jpLampRadii } from '../ui/tableArt';
 import {
   ANTE_SPOT,
   PAIR_SPOT,
@@ -103,7 +103,8 @@ export class GameScene extends Phaser.Scene {
   private jpAmountText!: Phaser.GameObjects.Text;
   private sixCardAmountText!: Phaser.GameObjects.Text;
   private jpSensor!: Phaser.GameObjects.Image;
-  private jpSensorGlow!: Phaser.GameObjects.Arc;
+  private jpGlow!: Phaser.GameObjects.Image;
+  private jpLamp!: Phaser.GameObjects.Image;
   private jpCardFrames!: Phaser.GameObjects.Container;
   private jpAccepting = false;
   private displayedPool: number | null = null;
@@ -331,11 +332,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildBets(): void {
-    this.jpSensorGlow = this.add.circle(360, JP_Y, JP_SENSOR_RADIUS + 5, 0xff3b30, 0);
     this.jpSensor = this.add
       .image(360, JP_Y, 'jp-sensor-dark')
       .setDisplaySize(JP_SENSOR_RADIUS * 2, JP_SENSOR_RADIUS * 2);
     this.jpSensor.setInteractive({ useHandCursor: true });
+    const { lamp, glow } = jpLampRadii(JP_SENSOR_RADIUS);
+    this.jpGlow = this.add.image(360, JP_Y, 'jp-glow').setDisplaySize(glow * 2, glow * 2).setVisible(false);
+    this.jpLamp = this.add.image(360, JP_Y, 'jp-lamp').setDisplaySize(lamp * 2, lamp * 2).setVisible(false);
     this.jpAmountText = addLabel(this, 360 + JP_SENSOR_RADIUS + 2, LAYOUT.amountY, '未押', 16, '#ffe08a', 0);
     this.jpStack = new ChipStack(this, 360, JP_Y);
 
@@ -717,10 +720,7 @@ export class GameScene extends Phaser.Scene {
       jackpotBet: snap.jackpotBet,
       accepting: sensorHolding,
     });
-    const lit = sensor === 'lit';
-    this.jpSensorGlow.setFillStyle(0xff3b30, lit ? 0.55 : 0);
-    this.jpSensor.setTexture(lit ? 'jp-sensor-lit' : 'jp-sensor-dark');
-    this.jpSensor.setDisplaySize(JP_SENSOR_RADIUS * 2, JP_SENSOR_RADIUS * 2);
+    this.lightJpLamp(sensor === 'lit');
 
     if (holdingDeal) {
       this.dealerCardsLayer.removeAll(true);
@@ -804,6 +804,29 @@ export class GameScene extends Phaser.Scene {
       } else if (step === 'jackpot') {
         this.startJackpotReveal();
       }
+    }
+  }
+
+  /** JP 感應燈亮或熄；亮著時光暈在圓盤裡慢慢脈動。 */
+  private lightJpLamp(lit: boolean): void {
+    if (lit === this.jpLamp.visible) {
+      return;
+    }
+    this.jpLamp.setVisible(lit);
+    this.jpGlow.setVisible(lit);
+    this.tweens.killTweensOf(this.jpGlow);
+    const { glow, reach } = jpLampRadii(JP_SENSOR_RADIUS);
+    this.jpGlow.setDisplaySize(glow * 2, glow * 2);
+    if (lit && !reducedMotion()) {
+      this.tweens.add({
+        targets: this.jpGlow,
+        displayWidth: reach * 2,
+        displayHeight: reach * 2,
+        duration: SHARED_JP_LAMP.pulseMs,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
     }
   }
 
