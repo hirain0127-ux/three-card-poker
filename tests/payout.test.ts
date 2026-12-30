@@ -10,7 +10,7 @@ import { stackedDeck } from './helpers';
 vi.mock('phaser', () => ({ default: {} }));
 const { breakdownAmount } = await import('../src/ui/chips');
 const {
-  PAYOUT_LIFT, PAYOUT_PILE_MAX, PAYOUT_TEXT, PAYOUT_TIMING, PAYOUT_TOTAL,
+  PAYOUT_LIFT, PAYOUT_PILE_MAX, PAYOUT_TEXT, PAYOUT_TIMING,
   collectSchedule, dealerSpot, payoutChipSize, pushLabelX, returnedAmount, payoutItems, payoutPile, payoutPlaces, payoutSchedule,
 } = await import('../src/ui/payout');
 const { PayoutView } = await import('../src/ui/payoutView');
@@ -171,7 +171,7 @@ describe('payout timing', () => {
       const plan = payoutSchedule(items);
       const swept = plan.collectAt.length > 0 ? Math.max(...plan.collectAt) + PAYOUT_TIMING.collect + PAYOUT_TIMING.fade : 0;
       plan.winAt.forEach((at) => expect(at).toBeGreaterThanOrEqual(swept));
-      expect(plan.totalAt).toBe(plan.winAt.length > 0 ? Math.max(...plan.winAt) + PAYOUT_TIMING.push : swept);
+      expect(plan.end).toBe((plan.winAt.length > 0 ? Math.max(...plan.winAt) + PAYOUT_TIMING.push : swept) + PAYOUT_TIMING.pop);
       expect(plan.end).toBeLessThanOrEqual(2000);
       // JP 開牌的時間點沒變，主注要先派完
       expect(plan.end).toBeLessThan(SHARED_SETTLE.popMs + SHARED_SETTLE.holdMs + SHARED_SETTLE.settleMs + 200);
@@ -219,7 +219,6 @@ describe('payout places', () => {
       cards: [0, 0, 720, l.playerBottom],
       ...(jpCards ? { jpCards: [22, l.jpCards.y - jpHalf, 174, l.jpCards.y + jpHalf] as Box } : {}),
       balance: row(SHARED_BALANCE.x, SHARED_BALANCE.w),
-      total: row(PAYOUT_TOTAL.x, PAYOUT_TOTAL.w),
       buttons: [0, height - SHARED_FOOTER.buttons.fromBottom - 32, 720, height],
       ante: disc(360, l.anteY, stake),
       play: disc(360, l.play.y, l.play.box / 2),
@@ -440,9 +439,12 @@ describe('payout view', () => {
   it('collects nothing when everything lost, and waits for the jackpot', () => {
     const lost = fakeScene();
     show(build(lost.scene), round('Kh 9d 5c Ah Ad 7c', { ante: true }).snapshot());
-    expect(lost.timers.map(({ ms }) => ms)).toEqual([payoutSchedule(itemsOf(round('Kh 9d 5c Ah Ad 7c', { ante: true }).snapshot())).end]);
+    expect(lost.timers.map(({ ms }) => ms)).toEqual([payoutSchedule(itemsOf(round('Kh 9d 5c Ah Ad 7c', { ante: true }).snapshot())).end + SHARED_COLLECT.pauseMs]);
+    lost.tweens.length = 0;
     lost.timers[0]!.run();
-    expect(lost.timers).toHaveLength(1);
+    // 只剩清掉字，沒有籌碼在飛
+    expect(travels(lost.tweens)).toHaveLength(0);
+    expect(lost.timers.map(({ ms }) => ms).slice(1)).toEqual([SHARED_COLLECT.labelFadeMs]);
 
     const session = round('Kh Kd Tc Qh 9d 7c 2s 3h', { ante: true, jackpot: true });
     const { scene, timers } = fakeScene();
@@ -560,10 +562,10 @@ describe('payout view', () => {
       expect(timers.at(-1)!.removed).toBe(true);
       expect(tweens.every(({ targets }) => killed.includes(targets))).toBe(true);
       expect(chips()).toHaveLength(0);
-      // 各區金額與合計留著，收回的浮字不留
-      expect(nodes().filter(({ kind, value }) => kind === 'text' && value.startsWith('+')).every(({ alpha }) => alpha === 1)).toBe(true);
+      // 注區旁的金額與收回的浮字都不留
+      expect(nodes().filter(({ kind, value }) => kind === 'text' && value.startsWith('+')).map(({ alpha }) => alpha)).toEqual([0, 0]);
       const boxes = nodes().filter(({ kind, list }) => kind === 'container' && list[0]?.kind !== 'shadow');
-      expect(boxes.map(({ alpha }) => alpha)).toEqual(stage === 'collecting' ? [1, 0] : [1]);
+      expect(boxes.map(({ alpha }) => alpha)).toEqual(stage === 'collecting' ? [0] : []);
     });
 
     it('stops at the paid table while the jackpot is still to come', () => {
@@ -590,6 +592,94 @@ describe('payout view', () => {
     });
   });
 
+  // 決策者 2026-12-30 17:28 追加：籌碼收走時，注區旁的字也要清掉
+  describe('labels beside the spots', () => {
+    const label = () => {
+      const node = { alpha: 1, setAlpha: (alpha: number) => Object.assign(node, { alpha }) };
+      return node;
+    };
+    const start = (snap: SessionSnapshot) => {
+      const stage = fakeScene();
+      const loss = { ante: label(), play: label(), pairPlus: label(), sixCard: label(), jackpot: label() };
+      const view = build(stage.scene, { onCollect: () => {}, onBanked: () => {}, betLabels: loss as never });
+      show(view, snap);
+      const written = () => (stage.root as Node[]).filter(({ kind }) => kind === 'text');
+      /** 這一步開始淡出的東西。 */
+      const fading = () => stage.tweens.filter(({ alpha, duration, delay }) => alpha === 0 && !delay && duration === SHARED_COLLECT.labelFadeMs).map(({ targets }) => targets as unknown);
+      return { ...stage, view, loss, written, fading };
+    };
+    /** 牌桌寫的小字，JP 只有押了才算。 */
+    const besideSpots = ({ jackpot, ...rest }: Record<string, unknown>, snap: SessionSnapshot) =>
+      [...Object.values(rest), ...(snap.jackpot?.wagered ? [jackpot] : [])];
+    const MIXED = find({ ante: true, pairPlus: true, sixCard: true }, ({ settlement: s }) => s!.ante.result === 'lose' && s!.pairPlus.net > 0 && s!.sixCard.net < 0).snapshot();
+    const PUSH = find({ ante: true }, ({ settlement: s }) => s!.ante.result === 'push').snapshot();
+    const jpRound = round('Kh 9d 5c Ah Ad 7c 2s 3h', { ante: true, jackpot: true });
+    jpRound.revealJackpot();
+    const JP_LOST = jpRound.snapshot();
+    const LOST = round('Kh 9d 5c Ah Ad 7c', { ante: true }).snapshot();
+
+    it.each([['mixed', MIXED], ['push', PUSH], ['all lost', LOST], ['jackpot lost', JP_LOST]])('all fade once the payout is over: %s', (_name, snap) => {
+      const { timers, written, fading, loss } = start(snap);
+      expect(fading()).toHaveLength(0);
+      timers[0]!.run();
+      const all = [...written(), ...besideSpots(loss, snap)];
+      expect(all.length).toBeGreaterThan(0);
+      expect(new Set(fading())).toEqual(new Set(all));
+      // 動畫結束前要淡完
+      expect(timers.at(-1)!.ms).toBeGreaterThanOrEqual(SHARED_COLLECT.labelFadeMs);
+    });
+
+    it.each([['mixed', MIXED], ['push', PUSH], ['all lost', LOST], ['jackpot lost', JP_LOST]])('are gone after a skip and usable again next round: %s', (_name, snap) => {
+      const { view, written, loss, killed } = start(snap);
+      const beside = besideSpots(loss, snap) as Array<{ alpha: number }>;
+      view.skip();
+      expect([...written(), ...beside].every(({ alpha }) => alpha === 0)).toBe(true);
+      // 沒押 JP 時「未押」留著
+      if (!snap.jackpot?.wagered) expect(loss.jackpot.alpha).toBe(1);
+      view.clear();
+      expect(written()).toHaveLength(0);
+      expect(Object.values(loss).every(({ alpha }) => alpha === 1)).toBe(true);
+      expect(beside.every((text) => killed.includes(text))).toBe(true);
+    });
+
+    it('stay while the jackpot is still to come', () => {
+      const { timers, view, written, fading } = start(round('2h 5h 9h Qs 8d 3c Jh Kh', { ante: true, jackpot: true }).snapshot());
+      timers[0]!.run();
+      expect(fading()).toHaveLength(0);
+      view.skip();
+      expect(written().every(({ alpha }) => alpha === 1)).toBe(true);
+    });
+  });
+
+  // 決策者 2026-12-30 17:28：整局合計會讓人搞混，只留收回的浮字與左下籌碼
+  it.each([
+    ['a win', 'Kh Kd Tc Qh 9d 7c', 'play', false],
+    ['a loss', 'Kh 9d 5c Ah Ad 7c', 'play', false],
+    ['a push', 'Kh Qd 5c Ks Qc 5d', 'play', false],
+    ['a fold', 'Kh 9d 5c Ah Ad 7c', 'fold', false],
+    ['a jackpot still to come, then paid', '2h 5h 9h Qs 8d 3c Jh Kh', 'play', true],
+  ] as const)('shows no round total or box for it after %s', (_name, deck, action, jackpot) => {
+    const session = round(deck, { ante: true, jackpot }, action);
+    const { scene, root, timers } = fakeScene();
+    const view = build(scene);
+    const flat = (nodes: Node[]): Node[] => nodes.flatMap((node) => [node, ...flat(Array.isArray(node.list) ? (node.list as Node[]) : [])]);
+    const check = (floating: number) => {
+      const all = flat(root as Node[]);
+      expect(all.filter(({ kind, value }) => kind === 'text' && /本局|棄牌|開牌中/.test(value))).toHaveLength(0);
+      expect(all.filter(({ kind }) => kind === 'graphics')).toHaveLength(floating);
+    };
+    show(view, session.snapshot());
+    check(0);
+    if (jackpot) {
+      session.revealJackpot();
+      show(view, session.snapshot());
+      check(0);
+    }
+    timers.at(-1)!.run();
+    // 唯一的底框是收回時的「+收回總額」浮字
+    check(returnedAmount(session.snapshot()) > 0 ? 1 : 0);
+  });
+
   it('drops the collection at once on the next round', () => {
     const { scene, root, tweens, killed, timers } = fakeScene();
     const view = build(scene);
@@ -610,7 +700,7 @@ describe('collecting the chips', () => {
   // 兩個遊戲的測試都寫死同一組數字，只改一邊就會紅
   it('uses the values agreed with the other table', () => {
     expect(SHARED_COLLECT).toEqual({
-      pauseMs: 600, flyMs: 450, staggerMs: 50, ease: 'Quad.easeOut', endScale: 0.35, fadeFrom: 0.7, rollMs: 600,
+      pauseMs: 600, flyMs: 450, staggerMs: 50, ease: 'Quad.easeOut', endScale: 0.35, fadeFrom: 0.7, rollMs: 600, labelFadeMs: 300,
       float: {
         x: 143, fromBottom: 172, fontSize: 38, color: '#ffe082', stroke: '#1c0a0c', strokeWidth: 8, h: 44, padX: 16, rise: 16, popMs: 200, fadeMs: 200,
       },
@@ -618,7 +708,6 @@ describe('collecting the chips', () => {
     expect(SHARED_PAYOUT).toEqual({
       pileMax: 5, lift: 7, timing: { collect: 450, collectStagger: 60, push: 600, stagger: 100, fade: 100, pop: 200 }, ease: 'Quad.easeOut',
       shadow: { x: 7, y: 15, alpha: 0.42 }, text: { win: 42, push: 32, tag: 18, stroke: 8, outline: '#1c0a0c' },
-      total: { x: 476, fromBottom: 120, w: 408, h: 44, fontSize: 32, noteSize: 18 },
     });
   });
 

@@ -16,9 +16,9 @@ export interface SettlementBet {
 
 export interface SettlementSummary {
   verdict: Verdict;
-  /** 本局合計那一行，例如「本局 +1,200」。 */
+  /** 整局輸贏的一句話，例如「本局 +1,200」。結算畫面不顯示（決策者 2026-12-30 17:28）。 */
   headline: string;
-  /** 合計旁的小字，沒有就是空的。 */
+  /** 跟著 headline 的補充，沒有就是空的；同樣不顯示。 */
   caption: string;
   total: number;
   bets: SettlementBet[];

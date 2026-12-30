@@ -11,7 +11,6 @@ export const {
   lift: PAYOUT_LIFT,
   timing: PAYOUT_TIMING,
   text: PAYOUT_TEXT,
-  total: PAYOUT_TOTAL,
 } = SHARED_PAYOUT;
 
 export interface PayoutItem {
@@ -46,7 +45,6 @@ export interface PayoutSchedule {
   collectAt: number[];
   /** 每個贏的注從第幾毫秒開始推。 */
   winAt: number[];
-  totalAt: number;
   end: number;
 }
 
@@ -58,8 +56,8 @@ export function payoutSchedule(items: readonly PayoutItem[]): PayoutSchedule {
   const collectAt = items.filter(collectsChips).map((_, index) => index * collectStagger);
   const start = collectAt.length > 0 ? collectAt.at(-1)! + collect + fade : 0;
   const winAt = items.filter(({ kind }) => kind === 'win').map((_, index) => start + index * stagger);
-  const totalAt = winAt.length > 0 ? winAt.at(-1)! + push : start;
-  return { collectAt, winAt, totalAt, end: totalAt + pop };
+  const settledAt = winAt.length > 0 ? winAt.at(-1)! + push : start;
+  return { collectAt, winAt, end: settledAt + pop };
 }
 
 /** 這一局回到玩家手上的總額：退回的本金加賠付，JP 開完才算進來。 */

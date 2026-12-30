@@ -335,6 +335,21 @@ export class GameScene extends Phaser.Scene {
     this.sixCardStack = this.add.container(SIX_CARD_SPOT.x, SIX_CARD_SPOT.y);
     this.anteStack = this.add.container(ANTE_SPOT.x, ANTE_SPOT.y);
     this.playStack = this.add.container(PLAY_SPOT.x, PLAY_SPOT.y);
+    this.betPress = new BetPressInput<ClearableSpot>(this, {
+      canClear: (spot) => this.canChangeBets() && this.session.spotAmount(spot) > 0,
+      onTap: (spot) => this.onBetTap(spot),
+      onClear: (spot) => this.act(() => this.session.clearSpot(spot)),
+    });
+    const { radius } = LAYOUT;
+    this.betPress.add('pairPlus', pairHit, { ...PAIR_SPOT, stack: this.pairStack });
+    this.betPress.add('sixCard', sixCardHit, { ...SIX_CARD_SPOT, stack: this.sixCardStack });
+    this.betPress.add('ante', anteHit, { x: ANTE_SPOT.x, y: ANTE_SPOT.y, radius, stack: this.anteStack });
+    this.betPress.add('jackpot', this.jpSensor, { x: 360, y: JP_Y, radius, stack: this.jpStack });
+    this.pairAmountText = addLabel(this, PAIR_SPOT.x, LAYOUT.amountY, '0', 18, '#ffe08a');
+    this.sixCardAmountText = addLabel(this, SIX_CARD_SPOT.x, LAYOUT.amountY, '0', 18, '#ffe08a');
+    this.anteAmountText = addLabel(this, ANTE_SPOT.x + ANTE_SPOT.halfW + 8, ANTE_SPOT.y, '0', 18, '#ffe08a', 0);
+    this.playAmountText = addLabel(this, PLAY_SPOT.x + PLAY_SPOT.box / 2 + 8, PLAY_SPOT.y, '', 18, '#ffe08a', 0);
+    // 要在各注區的籌碼與小字都建立之後
     const skipTap = new TapCatcher(
       this,
       GAME_HEIGHT,
@@ -350,22 +365,15 @@ export class GameScene extends Phaser.Scene {
       onCollect: () => this.refresh(),
       onBanked: () => this.showBalance(),
       onBusy: (busy) => skipTap.setActive(busy),
+      betLabels: {
+        ante: this.anteAmountText,
+        play: this.playAmountText,
+        pairPlus: this.pairAmountText,
+        sixCard: this.sixCardAmountText,
+        jackpot: this.jpAmountText,
+      },
       celebration: prefersReducedMotion() ? undefined : this.fireworks,
     });
-    this.betPress = new BetPressInput<ClearableSpot>(this, {
-      canClear: (spot) => this.canChangeBets() && this.session.spotAmount(spot) > 0,
-      onTap: (spot) => this.onBetTap(spot),
-      onClear: (spot) => this.act(() => this.session.clearSpot(spot)),
-    });
-    const { radius } = LAYOUT;
-    this.betPress.add('pairPlus', pairHit, { ...PAIR_SPOT, stack: this.pairStack });
-    this.betPress.add('sixCard', sixCardHit, { ...SIX_CARD_SPOT, stack: this.sixCardStack });
-    this.betPress.add('ante', anteHit, { x: ANTE_SPOT.x, y: ANTE_SPOT.y, radius, stack: this.anteStack });
-    this.betPress.add('jackpot', this.jpSensor, { x: 360, y: JP_Y, radius, stack: this.jpStack });
-    this.pairAmountText = addLabel(this, PAIR_SPOT.x, LAYOUT.amountY, '0', 18, '#ffe08a');
-    this.sixCardAmountText = addLabel(this, SIX_CARD_SPOT.x, LAYOUT.amountY, '0', 18, '#ffe08a');
-    this.anteAmountText = addLabel(this, ANTE_SPOT.x + ANTE_SPOT.halfW + 8, ANTE_SPOT.y, '0', 18, '#ffe08a', 0);
-    this.playAmountText = addLabel(this, PLAY_SPOT.x + PLAY_SPOT.box / 2 + 8, PLAY_SPOT.y, '', 18, '#ffe08a', 0);
   }
 
   /** 還沒按開始、莊家也還沒在收 JP。 */

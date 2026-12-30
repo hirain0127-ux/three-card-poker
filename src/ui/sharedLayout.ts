@@ -99,8 +99,6 @@ export const SHARED_PAYOUT = {
   shadow: { x: 7, y: 15, alpha: 0.42 },
   /** 注區旁的字級與最粗的描邊。 */
   text: { win: 42, push: 32, tag: 18, stroke: 8, outline: '#1c0a0c' },
-  /** 「本局」合計那一行，跟左下籌碼同一個高度。 */
-  total: { x: 476, fromBottom: 120, w: 408, h: 44, fontSize: 32, noteSize: 18 },
 } as const;
 
 /** 派彩看完後，玩家的籌碼全部收回左下「籌碼」框（決策者 2026-12-30 16:32）。 */
@@ -116,6 +114,8 @@ export const SHARED_COLLECT = {
   fadeFrom: 0.7,
   /** 第一疊到框時開始加，數字滾動多久。 */
   rollMs: 600,
+  /** 開始收的同時，注區旁的「+金額」「平手」與輸的小紅字一起淡出多久；全輸沒得收時也停 pauseMs 後淡出。 */
+  labelFadeMs: 300,
   /** 框上方的「+收回總額」：開始收就浮出，數字加完後淡出。底色與籌碼框相同、沒有框線。 */
   float: { x: 143, fromBottom: 172, fontSize: 38, color: '#ffe082', stroke: '#1c0a0c', strokeWidth: 8, h: 44, padX: 16, rise: 16, popMs: 200, fadeMs: 200 },
 } as const;

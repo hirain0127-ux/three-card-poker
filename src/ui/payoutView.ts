@@ -1,11 +1,10 @@
 import Phaser from 'phaser';
-import { FONT_FAMILY, formatAmount } from '../config/game';
+import { formatAmount } from '../config/game';
 import { breakdownAmount, chipTextureKey } from './chips';
 import {
   PAYOUT_LIFT,
   PAYOUT_TEXT,
   PAYOUT_TIMING,
-  PAYOUT_TOTAL,
   collectSchedule,
   collectsChips,
   dealerSpot,
@@ -43,6 +42,8 @@ interface PayoutHooks {
   onBanked: () => void;
   /** 動畫開始與結束；進行中點畫面要呼叫 skip。 */
   onBusy?: (busy: boolean) => void;
+  /** 各注區旁的小字（輸多少、沒押的 0），內容由牌桌寫，收回時跟著淡出。 */
+  betLabels?: Partial<Record<SettledSpot, Phaser.GameObjects.Text>>;
   /** 使用者要求減少動態效果時沒有。 */
   celebration?: Celebration;
 }
@@ -59,13 +60,14 @@ export class PayoutView {
   private readonly parts: object[] = [];
   private readonly winnings: Phaser.GameObjects.Container[] = [];
   private readonly piles: Phaser.GameObjects.Container[] = [];
+  /** 注區旁的金額、平手與名稱，收回時一起淡出。 */
+  private readonly labels: Phaser.GameObjects.Text[] = [];
   /** 每個動畫的最後樣子，跳過時依序套用。 */
   private readonly endings: Array<() => void> = [];
   private returned: number | null = null;
   /** 下一步：放煙火、收回籌碼或結束。 */
   private nextStep?: Phaser.Time.TimerEvent;
   private readonly shown = new Set<SettledSpot>();
-  private total?: Phaser.GameObjects.Container;
   /** 籌碼開始收了，檯面上不再有注。 */
   collecting = false;
   /** 收回的總額裡，已經加進左下籌碼的部分。 */
@@ -85,15 +87,22 @@ export class PayoutView {
     this.places = payoutPlaces(LAYOUT, jpCards);
     const items = payoutItems(summary).filter(({ spot }) => !this.shown.has(spot));
     items.forEach(({ spot }) => this.shown.add(spot));
-    const { collectAt, winAt, totalAt, end } = payoutSchedule(items);
+    const { collectAt, winAt, end } = payoutSchedule(items);
     items.filter(collectsChips).forEach((item, index) => this.sweep(item, collectAt[index]!));
     items.filter(({ kind }) => kind === 'win').forEach((item, index) => this.push(item, winAt[index]!));
     items.filter(({ kind }) => kind === 'push').forEach((item) => this.label(item, 0));
-    this.showTotal(summary, totalAt);
     this.returned = returned;
     this.hooks.onBusy?.(true);
-    if (!returned) {
+    if (returned === null) {
       this.nextStep = this.scene.time.delayedCall(end, () => this.hooks.onBusy?.(false));
+      return;
+    }
+    if (returned === 0) {
+      // 全輸沒有籌碼可收，一樣停一下再把字清掉
+      this.nextStep = this.scene.time.delayedCall(end + SHARED_COLLECT.pauseMs, () => {
+        this.fadeLabels();
+        this.nextStep = this.scene.time.delayedCall(SHARED_COLLECT.labelFadeMs, () => this.hooks.onBusy?.(false));
+      });
       return;
     }
     const { celebration } = this.hooks;
@@ -108,12 +117,13 @@ export class PayoutView {
     }
   }
 
-  /** 直接到最後的樣子：籌碼收完、餘額加完。JP 還沒開時只到派完彩，籌碼留著等 JP。 */
+  /** 直接到最後的樣子：籌碼收完、字清掉、餘額加完。JP 還沒開時只到派完彩，籌碼與字留著等 JP。 */
   skip(): void {
     this.halt();
     this.endings.forEach((settle) => settle());
     if (this.returned !== null) {
       this.piles.forEach((pile) => pile.setVisible(false));
+      this.allLabels().forEach((label) => label.setAlpha(0));
     }
     if (this.returned) {
       this.collecting = true;
@@ -128,7 +138,7 @@ export class PayoutView {
     this.nextStep?.remove();
     this.nextStep = undefined;
     this.hooks.celebration?.stop();
-    this.scene.tweens.killTweensOf(this.parts);
+    this.scene.tweens.killTweensOf([...this.parts, ...this.allLabels()]);
     this.hooks.onBusy?.(false);
   }
 
@@ -140,11 +150,13 @@ export class PayoutView {
     this.returned = null;
     this.endings.length = 0;
     this.piles.length = 0;
+    // 注區旁的小字是牌桌的，下一局還要用
+    Object.values(this.hooks.betLabels ?? {}).forEach((label) => label.setAlpha(1));
+    this.labels.length = 0;
     this.root.removeAll(true);
     this.parts.length = 0;
     this.winnings.length = 0;
     this.shown.clear();
-    this.total = undefined;
   }
 
   private add<T extends Phaser.GameObjects.GameObject>(part: T): T {
@@ -226,6 +238,7 @@ export class PayoutView {
       this.scene.tweens.add({ targets: pile, ...to, scale: endScale, delay, duration: flyMs, ease });
       this.scene.tweens.add({ targets: pile, alpha: 0, delay: delay + flyMs * fadeFrom, duration: flyMs * (1 - fadeFrom) });
     });
+    this.fadeLabels();
     this.floatAmount(amount, fadeAt);
     const counter = { value: 0 };
     this.parts.push(counter);
@@ -243,6 +256,18 @@ export class PayoutView {
       onComplete: () => bank(amount),
     });
     this.hooks.onCollect();
+  }
+
+  /** 收回時要清掉的字。JP 沒押時的「未押」是狀態不是金額，留著。 */
+  private allLabels(): Phaser.GameObjects.Text[] {
+    const { jackpot, ...spots } = this.hooks.betLabels ?? {};
+    return [...this.labels, ...Object.values(spots), ...(jackpot && this.shown.has('jackpot') ? [jackpot] : [])];
+  }
+
+  private fadeLabels(): void {
+    this.allLabels().forEach((label) => {
+      this.scene.tweens.add({ targets: label, alpha: 0, duration: SHARED_COLLECT.labelFadeMs });
+    });
   }
 
   /** 籌碼框上方浮出這次收回多少，數字加完後往上淡出。 */
@@ -281,9 +306,11 @@ export class PayoutView {
         : place.text;
     const label = this.text(at.x, at.y, text, size, SHARED_SETTLE.colors[kind], PAYOUT_TEXT.stroke);
     label.setOrigin(at.originX, 0.5);
+    this.labels.push(label);
     this.pop(label, Math.min(1, at.maxW / label.width), delay);
     if (tag) {
       const name = this.text(place.text.x, place.tagY ?? place.text.y - 34, tag, PAYOUT_TEXT.tag, SHARED_SETTLE.colors.label, 5);
+      this.labels.push(name);
       this.pop(name.setOrigin(place.text.originX, 0.5), 1, delay);
     }
   }
@@ -302,41 +329,9 @@ export class PayoutView {
   }
 
   /** 從大到小彈到定位。 */
-  private pop(target: Phaser.GameObjects.Text | Phaser.GameObjects.Container, scale: number, delay: number): void {
+  private pop(target: Phaser.GameObjects.Text, scale: number, delay: number): void {
     target.setScale(scale * 1.6).setAlpha(0);
     this.scene.tweens.add({ targets: target, scale, alpha: 1, delay, duration: PAYOUT_TIMING.pop, ease: 'Back.easeOut' });
     this.endings.push(() => target.setScale(scale).setAlpha(1));
-  }
-
-  private showTotal(summary: SettlementSummary, delay: number): void {
-    if (this.total) {
-      // 舊的合計留到新的彈出來才換掉
-      const old = this.total;
-      this.scene.tweens.add({ targets: old, alpha: 0, delay, duration: 1 });
-      this.endings.push(() => old.setAlpha(0));
-    }
-    const { x, fromBottom, w, h, fontSize, noteSize } = PAYOUT_TOTAL;
-    const { fill, fillAlpha, stroke, strokeWidth, radius } = SHARED_BALANCE;
-    const frame = this.scene.add.graphics();
-    frame.fillStyle(fill, fillAlpha).fillRoundedRect(-w / 2, -h / 2, w, h, radius);
-    frame.lineStyle(strokeWidth, stroke, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, radius);
-    const line = this.scene.add
-      .text(0, 0, summary.headline, {
-        fontFamily: SERIF_FONT,
-        fontSize: `${fontSize}px`,
-        fontStyle: 'bold',
-        color: SHARED_SETTLE.colors[summary.verdict],
-      })
-      .setOrigin(0, 0.5);
-    const note = this.scene.add
-      .text(0, 0, summary.caption, { fontFamily: FONT_FAMILY, fontSize: `${noteSize}px`, color: SHARED_SETTLE.colors.label })
-      .setOrigin(0, 0.5);
-    const gap = summary.caption ? 14 : 0;
-    const width = line.width + gap + note.width;
-    line.setX(-width / 2);
-    note.setX(-width / 2 + line.width + gap);
-    const row = this.scene.add.container(0, 0, [line, note]).setScale(Math.min(1, (w - 24) / width));
-    this.total = this.add(this.scene.add.container(x, this.stageHeight - fromBottom, [frame, row]));
-    this.pop(this.total, 1, delay);
   }
 }
