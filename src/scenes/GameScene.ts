@@ -50,7 +50,7 @@ import { PayoutView } from '../ui/payoutView';
 import { settlementSummary, type SettledSpot, type SettlementSummary } from '../ui/settlement';
 import { ButtonSwapGuard } from '../ui/buttonSwapGuard';
 import { footerButtons, type FooterButton } from '../ui/footerButtons';
-import { SHARED_FOOTER, SHARED_JP_LAMP, SHARED_SETTLE } from '../ui/sharedLayout';
+import { SHARED_COLLECT, SHARED_FOOTER, SHARED_JP_LAMP, SHARED_SETTLE } from '../ui/sharedLayout';
 import { SqueezeView } from '../ui/squeezeView';
 import { ensureTableTextures } from '../ui/tableArt';
 import {
@@ -136,6 +136,7 @@ export class GameScene extends Phaser.Scene {
   private playButton!: ButtonHandle;
   private foldButton!: ButtonHandle;
   private nextButton!: ButtonHandle;
+  private collectButton!: ButtonHandle;
   private readonly swapGuard = new ButtonSwapGuard<FooterButton>();
   /** 發牌計時，最後一張落定才結束。 */
   private dealTimer?: Phaser.Tweens.Tween;
@@ -367,11 +368,11 @@ export class GameScene extends Phaser.Scene {
     this.anteAmountText = addLabel(this, ANTE_SPOT.x + ANTE_SPOT.halfW + 8, ANTE_SPOT.y, '0', 18, '#ffe08a', 0);
     this.playAmountText = addLabel(this, PLAY_SPOT.x + PLAY_SPOT.box / 2 + 8, PLAY_SPOT.y, '', 18, '#ffe08a', 0);
     // 要在各注區的籌碼與小字都建立之後
-    const skipTap = new TapCatcher(
+    const tableTap = new TapCatcher(
       this,
       GAME_HEIGHT,
       (x, y) => this.onSettledButton(x, y),
-      () => this.payouts.skip(),
+      () => this.payouts.tap(),
     );
     this.payouts = new PayoutView(this, GAME_HEIGHT, {
       ante: this.anteStack.view,
@@ -380,8 +381,9 @@ export class GameScene extends Phaser.Scene {
       sixCard: this.sixCardStack.view,
     }, {
       onCollect: () => this.refresh(),
+      onStage: () => this.refresh(),
       onBanked: () => this.showBalance(),
-      onBusy: (busy) => skipTap.setActive(busy),
+      onBusy: (busy) => tableTap.setActive(busy),
       betLabels: {
         ante: this.anteAmountText,
         play: this.playAmountText,
@@ -485,6 +487,7 @@ export class GameScene extends Phaser.Scene {
     this.foldButton = button('fold', '棄牌', () => this.act(() => this.session.fold()));
     this.playButton = button('play', '跟注 Play', () => this.act(() => this.session.playHand()));
     this.nextButton = button('next', '下一局', () => this.act(() => this.session.nextRound()));
+    this.collectButton = button('collect', SHARED_COLLECT.buttonText, () => this.payouts.collectChips());
   }
 
   /** 只顯示這個階段的按鈕。 */
@@ -496,6 +499,7 @@ export class GameScene extends Phaser.Scene {
       fold: this.foldButton,
       play: this.playButton,
       next: this.nextButton,
+      collect: this.collectButton,
     };
     const row = phase ? footerButtons(phase) : [];
     this.swapGuard.update(row.map(({ name, x }) => ({ action: name, x })), performance.now());
@@ -580,7 +584,7 @@ export class GameScene extends Phaser.Scene {
     this.inspectImage.on('pointerdown', () => this.inspectOverlay.setVisible(false));
   }
 
-  /** 派彩時「下一局」「重複下注」看得見就仍可直接按，不算跳過。 */
+  /** 派彩與等待收回時，底部看得見的按鈕仍可直接按，不算點桌面。 */
   private onSettledButton(x: number, y: number): boolean {
     const { fromBottom, w, h } = SHARED_FOOTER.buttons;
     return (
@@ -779,7 +783,7 @@ export class GameScene extends Phaser.Scene {
     } else if (!canAct) {
       this.showButtons(null);
     } else {
-      this.showButtons(decision ? 'decision' : settled ? 'settled' : null);
+      this.showButtons(decision ? 'decision' : !settled ? null : this.payouts.collectable ? 'collectable' : 'settled');
     }
 
     this.renderBets(snap, summary, popIn);

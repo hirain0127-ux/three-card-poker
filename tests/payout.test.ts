@@ -338,6 +338,17 @@ describe('payout view', () => {
     new PayoutView(scene as never, 1558, { ante: stack(360, 901), play: stack(360, 1002), pairPlus: stack(236, 800, 0) }, hooks);
   const show = (view: InstanceType<typeof PayoutView>, snap: SessionSnapshot) =>
     view.show(settlementSummary(snap)!, { jpCards: snap.communityCards.length > 0, returned: snap.jackpotPending ? null : returnedAmount(snap) });
+  /** 賠付完停住後，玩家自己收：先跑完賠付的計時器，再按「收回籌碼」。 */
+  const payThenCollect = (view: InstanceType<typeof PayoutView>, timers: Array<{ run: () => void }>) => {
+    timers.at(-1)!.run();
+    expect(view.collecting).toBe(false);
+    view.collectChips();
+  };
+  /** 一路點桌面到收完：跳過賠付、開始收、直接收完。 */
+  const tapToEnd = (view: InstanceType<typeof PayoutView>) => {
+    view.tap();
+    while (view.collectable) view.tap();
+  };
   const dealer = dealerSpot(LAYOUT);
   const travels = (tweens: Tween[]) => tweens.filter(({ x, y }) => x !== undefined && y !== undefined);
 
@@ -417,10 +428,11 @@ describe('payout view', () => {
     let taken = 0;
     const view: InstanceType<typeof PayoutView> = build(scene, { onCollect: () => { taken += 1; }, onBanked: () => { calls.push(view.banked); } });
     show(view, snap);
-    expect(timers.map(({ ms }) => ms)).toEqual([payoutSchedule(itemsOf(snap)).end + SHARED_COLLECT.pauseMs]);
+    expect(timers.map(({ ms }) => ms)).toEqual([payoutSchedule(itemsOf(snap)).end]);
+    timers[0]!.run();
     expect([view.collecting, view.banked, taken]).toEqual([false, 0, 0]);
     tweens.length = 0;
-    timers[0]!.run();
+    view.collectChips();
     expect([view.collecting, taken]).toEqual([true, 1]);
     const box = { x: SHARED_BALANCE.x, y: 1558 - SHARED_BALANCE.fromBottom };
     const flights = tweens.filter(({ x }) => x === box.x);
@@ -454,7 +466,7 @@ describe('payout view', () => {
     expect([timers.length, view.collecting]).toEqual([1, false]);
     session.revealJackpot();
     show(view, session.snapshot());
-    timers[1]!.run();
+    payThenCollect(view, timers);
     expect(view.collecting).toBe(true);
   });
 
@@ -502,8 +514,8 @@ describe('payout view', () => {
       expect(view.celebrating).toBe(false);
       expect(travels(tweens).map(({ x, y }) => ({ x, y }))).toEqual([payoutPlaces(LAYOUT, true).jackpot.chip]);
       expect(words().slice(main.words.length)).toEqual([`+${snap.jackpot!.net.toLocaleString('zh-TW')}`]);
-      expect([timers[1]!.ms, view.collecting]).toEqual([PAYOUT_TIMING.push + PAYOUT_TIMING.pop + SHARED_COLLECT.pauseMs, false]);
-      timers[1]!.run();
+      expect([timers[1]!.ms, view.collecting]).toEqual([PAYOUT_TIMING.push + PAYOUT_TIMING.pop, false]);
+      payThenCollect(view, timers);
       expect([view.collecting, log.at(-1), timers[2]!.ms]).toEqual([true, 'collect', collectSchedule(5).end]);
       tweens.find(({ value }) => value !== undefined)!.onComplete!();
       expect(view.banked).toBe(returnedAmount(snap));
@@ -522,7 +534,9 @@ describe('payout view', () => {
     it('goes straight to the end on a tap after confirming, without a second panel', () => {
       const { view, confirm, celebrate, snap, root } = start();
       confirm();
-      view.skip();
+      view.tap();
+      expect([view.collectable, view.collecting, view.banked]).toEqual([true, false, 0]);
+      tapToEnd(view);
       expect([view.collecting, view.banked, celebrate.mock.calls.length]).toEqual([true, returnedAmount(snap), 1]);
       const left = (root as Node[]).filter(({ kind, list, visible }) => kind === 'container' && list[0]?.kind === 'shadow' && visible);
       expect(left).toHaveLength(0);
@@ -553,7 +567,7 @@ describe('payout view', () => {
         wins += 1;
         const plain = build(fakeScene().scene);
         show(plain, snap);
-        plain.skip();
+        tapToEnd(plain);
         const panel = build(fakeScene().scene);
         let confirm = () => {};
         panel.show(settlementSummary(snap)!, { jpCards: true, returned: returnedAmount(snap), celebrate: (onConfirm) => { confirm = onConfirm; return () => {}; } });
@@ -561,13 +575,38 @@ describe('payout view', () => {
         // 確認前左下籌碼不能先透露
         expect(shown(panel)).toBe(snap.bankroll - returnedAmount(snap));
         confirm();
-        panel.skip();
+        tapToEnd(panel);
         expect(shown(panel)).toBe(shown(plain));
         expect(shown(panel)).toBe(snap.bankroll);
         // 帳是 session 算的：下注後的餘額加上收回的總額
         expect(snap.bankroll).toBe(wager + snap.jackpot!.returned);
         expect(before).toBe(10_000 - 100 - 100 - 300);
       }
+    });
+  });
+
+  // 決策者 2026-12-30 19:19：賠付完停在桌上，玩家自己收
+  describe('waiting for the player to collect', () => {
+    it.each([
+      ['a win', 'Kh Kd Tc Qh 9d 7c', true],
+      ['a push', 'Kh Qd 5c Ks Qc 5d', true],
+      ['nothing back', 'Kh 9d 5c Ah Ad 7c', false],
+    ])('offers the chips after %s', (_name, deck, offered) => {
+      const { scene, timers } = fakeScene();
+      const onStage = vi.fn();
+      const view = build(scene, { onCollect: () => {}, onBanked: () => {}, onStage });
+      show(view, round(deck, { ante: true }).snapshot());
+      // 賠付途中還不能收
+      expect(view.collectable).toBe(false);
+      view.collectChips();
+      expect(view.collecting).toBe(false);
+      timers[0]!.run();
+      expect([view.collectable, onStage.mock.calls.length]).toEqual([offered, offered ? 1 : 0]);
+      if (!offered) return;
+      expect(timers.filter(({ removed }) => !removed)).toHaveLength(0);
+      view.collectChips();
+      timers.at(-1)!.run();
+      expect([view.collectable, onStage.mock.calls.length]).toEqual([false, 2]);
     });
   });
 
@@ -595,6 +634,8 @@ describe('payout view', () => {
       expect(travels(tweens)).toHaveLength(0);
       expect(words()).toContain('平手');
       timers[0]!.run();
+      expect([travels(tweens).length, view.collectable]).toEqual([0, true]);
+      view.collectChips();
       expect(travels(tweens).length).toBeGreaterThan(0);
     });
   });
@@ -612,12 +653,31 @@ describe('payout view', () => {
     };
     const winner = () => round('Kh Kd Tc Qh 9d 7c', { ante: true }).snapshot();
 
-    it.each(['paying', 'collecting'])('goes straight to the end while %s', (stage) => {
+    // 決策者 2026-12-30 19:19：賠付途中點一下只到「等玩家收回」，不會直接收
+    it('stops at the paid table, and collects on the next tap', () => {
+      const snap = winner();
+      const { view, timers, busy, hooks, nodes, chips } = start(snap);
+      view.tap();
+      const places = payoutPlaces(LAYOUT, false);
+      const amounts = () => nodes().filter(({ kind }) => kind === 'text').map(({ value, alpha }) => [value, alpha]);
+      expect(chips().map(({ x, y }) => ({ x, y }))).toEqual([places.ante.chip, places.play.chip]);
+      expect(amounts()).toEqual([['+100', 1], ['+100', 1]]);
+      expect([view.collectable, view.collecting, view.banked, busy.at(-1)]).toEqual([true, false, 0, true]);
+      // 沒有計時器會自己開始收
+      expect(timers.every(({ removed }) => removed)).toBe(true);
+      expect(hooks.onCollect).not.toHaveBeenCalled();
+      view.tap();
+      expect([view.collectable, view.collecting, hooks.onCollect.mock.calls.length]).toEqual([true, true, 1]);
+    });
+
+    it.each(['button', 'table'])('goes straight to the end on the %s while collecting', (from) => {
       const snap = winner();
       const { view, timers, tweens, killed, busy, hooks, nodes, chips } = start(snap);
       expect(busy).toEqual([true]);
-      if (stage === 'collecting') timers[0]!.run();
-      view.skip();
+      payThenCollect(view, timers);
+      if (from === 'button') view.collectChips();
+      else view.tap();
+      expect(view.collectable).toBe(false);
       expect(busy.at(-1)).toBe(false);
       expect([view.collecting, view.banked]).toEqual([true, returnedAmount(snap)]);
       expect(hooks.onCollect).toHaveBeenCalled();
@@ -628,28 +688,30 @@ describe('payout view', () => {
       // 注區旁的金額與收回的浮字都不留
       expect(nodes().filter(({ kind, value }) => kind === 'text' && value.startsWith('+')).map(({ alpha }) => alpha)).toEqual([0, 0]);
       const boxes = nodes().filter(({ kind, list }) => kind === 'container' && list[0]?.kind !== 'shadow');
-      expect(boxes.map(({ alpha }) => alpha)).toEqual(stage === 'collecting' ? [0] : []);
+      expect(boxes.map(({ alpha }) => alpha)).toEqual([0]);
     });
 
     it('stops at the paid table while the jackpot is still to come', () => {
       const session = round('2h 5h 9h Qs 8d 3c Jh Kh', { ante: true, jackpot: true });
       const { view, hooks, chips } = start(session.snapshot());
-      view.skip();
+      view.tap();
+      expect(view.collectable).toBe(false);
       const places = payoutPlaces(LAYOUT, true);
       expect(chips().map(({ x, y }) => ({ x, y }))).toEqual([places.ante.chip, places.play.chip]);
       expect([view.collecting, view.banked, hooks.onCollect.mock.calls.length]).toEqual([false, 0, 0]);
-      // JP 開完照常派彩，再點一下才全部收完
+      // JP 開完照常派彩，之後才輪到玩家收
       session.revealJackpot();
       show(view, session.snapshot());
       expect(view.collecting).toBe(false);
-      view.skip();
+      tapToEnd(view);
       expect(chips()).toHaveLength(0);
       expect(view.banked).toBe(returnedAmount(session.snapshot()));
     });
 
     it('has nothing to collect when everything lost', () => {
       const { view, busy, hooks, chips } = start(round('Kh 9d 5c Ah Ad 7c', { ante: true }).snapshot());
-      view.skip();
+      view.tap();
+      expect(view.collectable).toBe(false);
       expect([chips().length, view.collecting, view.banked, busy.at(-1)]).toEqual([0, false, 0, false]);
       expect(hooks.onCollect).not.toHaveBeenCalled();
     });
@@ -682,9 +744,14 @@ describe('payout view', () => {
     const LOST = round('Kh 9d 5c Ah Ad 7c', { ante: true }).snapshot();
 
     it.each([['mixed', MIXED], ['push', PUSH], ['all lost', LOST], ['jackpot lost', JP_LOST]])('all fade once the payout is over: %s', (_name, snap) => {
-      const { timers, written, fading, loss } = start(snap);
+      const { timers, view, written, fading, loss } = start(snap);
       expect(fading()).toHaveLength(0);
       timers[0]!.run();
+      if (returnedAmount(snap) > 0) {
+        // 等玩家收回時字都留著
+        expect(fading()).toHaveLength(0);
+        view.collectChips();
+      }
       const all = [...written(), ...besideSpots(loss, snap)];
       expect(all.length).toBeGreaterThan(0);
       expect(new Set(fading())).toEqual(new Set(all));
@@ -695,7 +762,7 @@ describe('payout view', () => {
     it.each([['mixed', MIXED], ['push', PUSH], ['all lost', LOST], ['jackpot lost', JP_LOST]])('are gone after a skip and usable again next round: %s', (_name, snap) => {
       const { view, written, loss, killed } = start(snap);
       const beside = besideSpots(loss, snap) as Array<{ alpha: number }>;
-      view.skip();
+      tapToEnd(view);
       expect([...written(), ...beside].every(({ alpha }) => alpha === 0)).toBe(true);
       // 沒押 JP 時「未押」留著
       if (!snap.jackpot?.wagered) expect(loss.jackpot.alpha).toBe(1);
@@ -709,7 +776,7 @@ describe('payout view', () => {
       const { timers, view, written, fading } = start(round('2h 5h 9h Qs 8d 3c Jh Kh', { ante: true, jackpot: true }).snapshot());
       timers[0]!.run();
       expect(fading()).toHaveLength(0);
-      view.skip();
+      view.tap();
       expect(written().every(({ alpha }) => alpha === 1)).toBe(true);
     });
   });
@@ -739,6 +806,8 @@ describe('payout view', () => {
       check(0);
     }
     timers.at(-1)!.run();
+    check(0);
+    view.collectChips();
     // 唯一的底框是收回時的「+收回總額」浮字
     check(returnedAmount(session.snapshot()) > 0 ? 1 : 0);
   });
@@ -750,9 +819,10 @@ describe('payout view', () => {
     view.clear();
     expect(timers[0]!.removed).toBe(true);
     show(view, round('Kh Kd Tc Qh 9d 7c', { ante: true }).snapshot());
-    timers[1]!.run();
+    payThenCollect(view, timers);
     expect(view.collecting).toBe(true);
     view.clear();
+    expect(view.collectable).toBe(false);
     expect(timers.at(-1)!.removed).toBe(true);
     expect([view.collecting, view.banked, root.length]).toEqual([false, 0, 0]);
     expect(tweens.every(({ targets }) => killed.includes(targets))).toBe(true);
@@ -763,6 +833,7 @@ describe('collecting the chips', () => {
   // 兩個遊戲的測試都寫死同一組數字，只改一邊就會紅
   it('uses the values agreed with the other table', () => {
     expect(SHARED_COLLECT).toEqual({
+      buttonText: '收回籌碼',
       pauseMs: 600, flyMs: 450, staggerMs: 50, ease: 'Quad.easeOut', endScale: 0.35, fadeFrom: 0.7, rollMs: 600, labelFadeMs: 300,
       float: {
         x: 143, fromBottom: 172, fontSize: 38, color: '#ffe082', stroke: '#1c0a0c', strokeWidth: 8, h: 44, padX: 16, rise: 16, popMs: 200, fadeMs: 200,

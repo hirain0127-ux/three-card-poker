@@ -36,7 +36,9 @@ interface PayoutHooks {
   onCollect: () => void;
   /** banked 變了，左下籌碼要跟著更新。 */
   onBanked: () => void;
-  /** 動畫開始與結束；進行中點畫面要呼叫 skip。 */
+  /** 停下來等玩家收回，或全部收完：底部按鈕要換。 */
+  onStage?: () => void;
+  /** 開始與結束；進行中點畫面要呼叫 tap。 */
   onBusy?: (busy: boolean) => void;
   /** 各注區旁的小字（輸多少、沒押的 0），內容由牌桌寫，收回時跟著淡出。 */
   betLabels?: Partial<Record<SettledSpot, Phaser.GameObjects.Text>>;
@@ -46,7 +48,7 @@ interface PayoutHooks {
 
 /**
  * 賭場式派彩，三步依序做完（決策者 2026-12-30 16:48）：
- * 輸的籌碼收回莊家；贏的從莊家推到注區旁邊並標出淨贏多少；最後全部收進左下的籌碼框。
+ * 輸的籌碼收回莊家；贏的從莊家推到注區旁邊並標出淨贏多少；停在桌上等玩家動手，才全部收進左下的籌碼框（19:19）。
  */
 export class PayoutView {
   private readonly root: Phaser.GameObjects.Container;
@@ -61,9 +63,13 @@ export class PayoutView {
   /** 每個動畫的最後樣子，跳過時依序套用。 */
   private readonly endings: Array<() => void> = [];
   private returned: number | null = null;
-  /** 下一步：收回籌碼或結束。 */
+  /** 下一步：等玩家收回，或結束。 */
   private nextStep?: Phaser.Time.TimerEvent;
   private readonly shown = new Set<SettledSpot>();
+  /** 賠付完停住，等玩家收回。 */
+  private waiting = false;
+  /** 籌碼正飛進籌碼框。 */
+  private gathering = false;
   /** 籌碼開始收了，檯面上不再有注。 */
   collecting = false;
   /** 收回的總額裡，已經加進左下籌碼的部分。 */
@@ -121,15 +127,56 @@ export class PayoutView {
       });
       return;
     }
-    this.nextStep = this.scene.time.delayedCall(end + SHARED_COLLECT.pauseMs, () => this.collect(returned));
+    this.nextStep = this.scene.time.delayedCall(end, () => this.wait());
   }
 
   private finish(): void {
+    this.gathering = false;
     this.hooks.onBusy?.(false);
+    this.hooks.onStage?.();
   }
 
-  /** 直接到最後的樣子：籌碼收完、字清掉、餘額加完。JP 還沒開時只到派完彩，籌碼與字留著等 JP。 */
-  skip(): void {
+  /** 賠付完的樣子留在桌上，直到玩家收回。 */
+  private wait(): void {
+    this.halt();
+    this.endings.forEach((settle) => settle());
+    this.waiting = true;
+    this.hooks.onStage?.();
+  }
+
+  /** 桌上有籌碼等玩家收回，或正在收。 */
+  get collectable(): boolean {
+    return this.waiting || this.gathering;
+  }
+
+  /** 按了「收回籌碼」：開始收；已經在收就直接收完。 */
+  collectChips(): void {
+    if (this.waiting && this.returned) {
+      this.waiting = false;
+      this.collect(this.returned);
+    } else if (this.gathering) {
+      this.skip();
+    }
+  }
+
+  /** 點桌面：等待收回時開始收，其他時候跳過動畫。 */
+  tap(): void {
+    if (this.collectable) {
+      this.collectChips();
+    } else {
+      this.skip();
+    }
+  }
+
+  /**
+   * 跳過正在播的這一段：賠付停在等玩家收回，收回直接收完。
+   * JP 還沒開時只到派完彩，籌碼與字留著等 JP。
+   */
+  private skip(): void {
+    if (this.returned && !this.gathering) {
+      this.wait();
+      return;
+    }
     this.halt();
     this.endings.forEach((settle) => settle());
     if (this.returned !== null) {
@@ -142,6 +189,7 @@ export class PayoutView {
       this.hooks.onCollect();
       this.hooks.onBanked();
     }
+    this.finish();
   }
 
   /** 停掉所有動畫與還沒做的步驟。 */
@@ -149,16 +197,18 @@ export class PayoutView {
     this.nextStep?.remove();
     this.nextStep = undefined;
     this.scene.tweens.killTweensOf([...this.parts, ...this.allLabels()]);
-    this.hooks.onBusy?.(false);
   }
 
   /** 立刻清桌，動畫跑到一半也一樣。 */
   clear(): void {
     this.halt();
+    this.hooks.onBusy?.(false);
     this.closeCelebration?.();
     this.closeCelebration = undefined;
     this.celebrating = false;
     this.collecting = false;
+    this.waiting = false;
+    this.gathering = false;
     this.banked = 0;
     this.returned = null;
     this.endings.length = 0;
@@ -234,6 +284,7 @@ export class PayoutView {
   /** 檯面上玩家的籌碼一疊一疊飛進左下籌碼框，數字跟著加上去。 */
   private collect(amount: number): void {
     this.collecting = true;
+    this.gathering = true;
     const stakes = Object.values(this.stakes)
       .filter((stack) => stack.list.length > 0)
       .map((stack) => {

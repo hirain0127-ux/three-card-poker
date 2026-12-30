@@ -100,6 +100,8 @@ export class ThreeCardPokerSession {
   private communityCards: Card[] = [];
   private settlement: RoundSettlement | null = null;
   private jackpot: JackpotSettlement | null = null;
+  /** JP 已經算好、存檔，但牌還沒開：先不透露結果。pool 是賠付前的彩池。 */
+  private sealed: { pool: SharedJackpotState } | null = null;
   private lastBets: LastBets | null = null;
   private message = '請先選擇籌碼，再點注區下注。';
   private seed: number;
@@ -132,7 +134,7 @@ export class ThreeCardPokerSession {
       dealerVisible && this.dealerCards.length === 3 ? evaluateHand3(this.dealerCards) : null;
     return {
       phase: this.phase,
-      bankroll: this.bankroll,
+      bankroll: this.bankroll - (this.sealed ? (this.jackpot?.returned ?? 0) : 0),
       selectedChip: this.selectedChip,
       ante: this.ante,
       pairPlus: this.pairPlus,
@@ -145,9 +147,9 @@ export class ThreeCardPokerSession {
       playerHand,
       dealerHand,
       settlement: this.settlement,
-      jackpot: this.jackpot,
-      jackpotPending: this.phase === 'settled' && this.jackpotBet && this.jackpot === null,
-      jackpotPool: readJackpot(),
+      jackpot: this.sealed ? null : this.jackpot,
+      jackpotPending: this.sealed !== null,
+      jackpotPool: this.sealed?.pool ?? readJackpot(),
       lastBets: this.lastBets,
       message: this.message,
       seed: this.seed,
@@ -331,9 +333,6 @@ export class ThreeCardPokerSession {
     if (this.phase === 'betting') {
       this.clearBets();
     } else {
-      if (this.jackpotBet && !this.jackpot) {
-        this.settleJackpot(this.settlement?.folded ?? false);
-      }
       this.prepareNextBettingRound();
     }
 
@@ -360,7 +359,7 @@ export class ThreeCardPokerSession {
     return this.ok(this.message);
   }
 
-  /** 主遊戲結算後，翻開 JP 牌再結算 JP。 */
+  /** 主遊戲結算後翻開 JP 牌，公布早就算好的結果。 */
   revealJackpot(): ActionResult {
     if (this.phase !== 'settled') {
       return this.fail('本局尚未結束。');
@@ -368,19 +367,16 @@ export class ThreeCardPokerSession {
     if (!this.jackpotBet) {
       return this.fail('這局沒有押 JP。');
     }
-    if (this.jackpot) {
-      return this.ok(this.message);
+    if (this.sealed) {
+      this.sealed = null;
+      this.message = this.buildSettleMessage(this.settlement?.folded ?? false);
     }
-    this.settleJackpot(this.settlement?.folded ?? false);
     return this.ok(this.message);
   }
 
   nextRound(): ActionResult {
     if (this.phase !== 'settled') {
       return this.fail('本局尚未結束。');
-    }
-    if (this.jackpotBet && !this.jackpot) {
-      this.settleJackpot(this.settlement?.folded ?? false);
     }
     this.prepareNextBettingRound();
     this.message = '請下注後按開始。';
@@ -400,6 +396,7 @@ export class ThreeCardPokerSession {
     this.communityCards = [];
     this.settlement = null;
     this.jackpot = null;
+    this.sealed = null;
     this.roundNumber = 0;
     this.message = `籌碼已重置為 ${formatAmount(STARTING_BANKROLL)}。`;
     this.saveBankroll();
@@ -422,8 +419,10 @@ export class ThreeCardPokerSession {
     this.communityCards = [];
     this.settlement = null;
     this.jackpot = null;
+    this.sealed = null;
   }
 
+  /** 結算當下就把主注與 JP 都算完並存檔，之後的開牌、收回都只是顯示（決策者 2026-12-30 19:19）。 */
   private finishRound(folded: boolean): void {
     const settlement = settleRound({
       playerCards: this.playerCards,
@@ -436,7 +435,6 @@ export class ThreeCardPokerSession {
     });
     this.settlement = settlement;
     this.bankroll += settlement.mainReturned;
-    this.saveBankroll();
     this.phase = 'settled';
 
     if (!this.jackpotBet) {
@@ -448,11 +446,14 @@ export class ThreeCardPokerSession {
         returned: 0,
         net: 0,
       };
+      this.saveBankroll();
       this.message = this.buildSettleMessage(folded);
       return;
     }
 
-    this.jackpot = null;
+    this.sealed = { pool: readJackpot() };
+    this.settleJackpot(folded);
+    this.saveBankroll();
     this.message = folded ? '你已棄牌。主遊戲已結算，接著開 JP 牌。' : '主遊戲已結算，接著開 JP 牌。';
   }
 
@@ -495,8 +496,6 @@ export class ThreeCardPokerSession {
     }
 
     this.bankroll += jackpotReturned;
-    this.saveBankroll();
-    this.message = this.buildSettleMessage(folded);
   }
 
   private buildSettleMessage(folded: boolean): string {
