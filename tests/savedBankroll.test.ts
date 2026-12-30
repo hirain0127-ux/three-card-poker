@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { STARTING_BANKROLL } from '../src/config/game';
 import { readBankroll, writeBankroll } from '../src/game/bankroll';
 import { ThreeCardPokerSession } from '../src/game/session';
 import { readJackpot, resetJackpot } from '../src/jackpot/sharedJackpot';
@@ -69,6 +70,26 @@ describe('the saved bankroll', () => {
     session.revealJackpot();
     expect(session.snapshot().jackpotPool.amount).toBe(1_000_300 - paid);
     expect(session.snapshot().jackpot?.returned).toBe(paid);
+  });
+
+  // 2026-12-30 19:34：還沒收回就按重置，贏的錢跟著舊局一起作廢
+  it.each([
+    ['a win', 'Kh Kd Tc Qh 9d 7c', false, false],
+    ['a jackpot win still hidden', THREE, true, false],
+    ['a jackpot win on the table', THREE, true, true],
+  ])('goes back to the starting chips on a reset before collecting %s', (_name, deck, jackpot, open5) => {
+    const session = play(deck, jackpot);
+    if (open5) session.revealJackpot();
+    session.resetChips();
+    const expectFresh = () => {
+      expect(session.snapshot()).toMatchObject({ phase: 'betting', bankroll: STARTING_BANKROLL, ante: 0, play: 0, jackpotBet: false, settlement: null, jackpot: null, jackpotPending: false });
+      expect(open().snapshot().bankroll).toBe(STARTING_BANKROLL);
+    };
+    expectFresh();
+    // 舊局剩下的步驟再來一次也不會加錢
+    session.revealJackpot();
+    session.nextRound();
+    expectFresh();
   });
 
   // 2026-12-30 19:29：任何一種注、任何結果，結算那一刻存的就是最後的餘額

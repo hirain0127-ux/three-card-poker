@@ -636,6 +636,25 @@ describe('payout view', () => {
       expect(onCollect).toHaveBeenCalledTimes(1);
     });
 
+    // 2026-12-30 19:34：按重置會清桌，之後不能再收回或加錢
+    it.each(['paying', 'waiting', 'collecting'])('leaves nothing to collect once the table is cleared while %s', (stage) => {
+      const { scene, root, tweens, timers, killed } = fakeScene();
+      const hooks = { onCollect: vi.fn(), onBanked: vi.fn(), onBusy: vi.fn() };
+      const view = build(scene, hooks);
+      show(view, round('Kh Kd Tc Qh 9d 7c', { ante: true }).snapshot());
+      if (stage !== 'paying') timers[0]!.run();
+      if (stage === 'collecting') view.collectChips();
+      view.clear();
+      expect([root.length, view.collectable, view.collecting, view.banked]).toEqual([0, false, false, 0]);
+      expect(hooks.onBusy).toHaveBeenLastCalledWith(false);
+      // 只有跑完的那個計時器不用停
+      expect(timers.slice(stage === 'paying' ? 0 : 1).every(({ removed }) => removed)).toBe(true);
+      expect(tweens.every(({ targets }) => killed.includes(targets))).toBe(true);
+      const before = [tweens.length, timers.length, hooks.onCollect.mock.calls.length, hooks.onBanked.mock.calls.length];
+      view.collectChips();
+      expect([tweens.length, timers.length, hooks.onCollect.mock.calls.length, hooks.onBanked.mock.calls.length]).toEqual(before);
+    });
+
     it('offers nothing before the jackpot cards are open or while the panel is up', () => {
       const session = round('2h 5h 9h Qs 8d 3c Jh Kh', { ante: true, jackpot: true });
       const { scene } = fakeScene();
