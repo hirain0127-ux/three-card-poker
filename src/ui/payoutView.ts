@@ -70,6 +70,8 @@ export class PayoutView {
   private waiting = false;
   /** 籌碼正飛進籌碼框。 */
   private gathering = false;
+  /** 這局的籌碼收完了。 */
+  private collected = false;
   /** 籌碼開始收了，檯面上不再有注。 */
   collecting = false;
   /** 收回的總額裡，已經加進左下籌碼的部分。 */
@@ -102,6 +104,7 @@ export class PayoutView {
       this.celebrating = false;
       this.hooks.onConfirm?.();
       this.pay(summary, options);
+      this.hooks.onStage?.();
     });
   }
 
@@ -114,6 +117,7 @@ export class PayoutView {
     items.filter(({ kind }) => kind === 'win').forEach((item, index) => this.push(item, winAt[index]!));
     items.filter(({ kind }) => kind === 'push').forEach((item) => this.label(item, 0));
     this.returned = returned;
+    this.collected = false;
     this.hooks.onBusy?.(true);
     if (returned === null) {
       this.nextStep = this.scene.time.delayedCall(end, () => this.hooks.onBusy?.(false));
@@ -132,6 +136,7 @@ export class PayoutView {
 
   private finish(): void {
     this.gathering = false;
+    this.collected = true;
     this.hooks.onBusy?.(false);
     this.hooks.onStage?.();
   }
@@ -144,24 +149,30 @@ export class PayoutView {
     this.hooks.onStage?.();
   }
 
-  /** 桌上有籌碼等玩家收回，或正在收。 */
+  /** 這局有籌碼可收而且還沒收完；賠付一開始就算，中格整段都是「收回籌碼」（2026-12-30 19:29）。 */
   get collectable(): boolean {
-    return this.waiting || this.gathering;
+    return Boolean(this.returned) && !this.collected;
   }
 
-  /** 按了「收回籌碼」：開始收；已經在收就直接收完。 */
+  /** 按了「收回籌碼」：賠付還在播就跳過，開始收；已經在收就直接收完。 */
   collectChips(): void {
-    if (this.waiting && this.returned) {
-      this.waiting = false;
-      this.collect(this.returned);
-    } else if (this.gathering) {
+    if (this.gathering) {
       this.skip();
+      return;
     }
+    if (!this.returned || this.collected) {
+      return;
+    }
+    if (!this.waiting) {
+      this.wait();
+    }
+    this.waiting = false;
+    this.collect(this.returned);
   }
 
   /** 點桌面：等待收回時開始收，其他時候跳過動畫。 */
   tap(): void {
-    if (this.collectable) {
+    if (this.waiting) {
       this.collectChips();
     } else {
       this.skip();
@@ -209,6 +220,7 @@ export class PayoutView {
     this.collecting = false;
     this.waiting = false;
     this.gathering = false;
+    this.collected = false;
     this.banked = 0;
     this.returned = null;
     this.endings.length = 0;

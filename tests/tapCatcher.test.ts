@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('phaser', () => ({ default: { Geom: { Rectangle: class { constructor(readonly x: number, readonly y: number, readonly w: number, readonly h: number) {} } } } }));
-const { TapCatcher } = await import('../src/ui/tapCatcher');
+const { HUD_BAR, TapCatcher } = await import('../src/ui/tapCatcher');
 
 function stage() {
   const zone = { on: false, w: 0, h: 0, x: 0, y: 0, hits: (_area: unknown, _x: number, _y: number): boolean => false, press: (..._args: unknown[]) => {} };
@@ -36,5 +36,15 @@ describe('tap to skip', () => {
     const top = zone.y - zone.h / 2;
     expect(zone.hits(null, 360, 900 - top)).toBe(true);
     expect(zone.hits(null, 162, 1498 - top)).toBe(false);
+  });
+
+  // 2026-12-30 19:29：看賠率、規則時，桌上的籌碼要留著等收回
+  it.each([['咪牌', 378], ['賠率', 484], ['規則', 570], ['重置', 656]])('leaves %s at the top free', (_name, x) => {
+    const { zone } = stage();
+    const top = zone.y - zone.h / 2;
+    const { y, h } = HUD_BAR;
+    expect([y - h / 2, y, y + h / 2].map((at) => zone.hits(null, x, at - top))).toEqual([false, false, false]);
+    // 再往下就是牌桌
+    expect(zone.hits(null, x, y + h / 2 + 1 - top)).toBe(true);
   });
 });

@@ -9,7 +9,7 @@ export type FooterButton = 'clear' | 'start' | 'rebet' | 'fold' | 'play' | 'next
 const SLOTS = {
   betting: ['clear', 'start', 'rebet'],
   decision: ['play', 'fold', null],
-  /** 賠付完等玩家收回，到收完為止。 */
+  /** 這局有籌碼可收：從賠付開始，到玩家收完為止。 */
   collectable: ['next', 'collect', null],
   settled: ['next', 'rebet', null],
 } as const satisfies Record<string, ReadonlyArray<FooterButton | null>>;

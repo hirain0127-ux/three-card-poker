@@ -63,7 +63,7 @@ import {
   drawPlaySpot,
 } from '../ui/betSpots';
 import { JP_SENSOR_RADIUS, LAYOUT } from '../ui/tableLayout';
-import { TapCatcher } from '../ui/tapCatcher';
+import { HUD_BAR, TapCatcher } from '../ui/tapCatcher';
 import { addButton, addCasinoLabel, addLabel, ensureButtonTextures, type ButtonHandle } from '../ui/widgets';
 
 const CARD_GAP = LAYOUT.cardGap;
@@ -299,16 +299,16 @@ export class GameScene extends Phaser.Scene {
     this.balance = addBalance(this, GAME_HEIGHT);
     this.poolText = addLabel(this, 690, 76, '', 22, '#ffe08a', 1);
     this.messageText = addLabel(this, 30, 76, '', 18, '#f7f1de', 0);
-    addButton(this, 484, 36, 82, 44, '賠率', () => this.payoutOverlay.setVisible(true), 'hud');
-    addButton(this, 570, 36, 82, 44, '規則', () => {
+    addButton(this, 484, HUD_BAR.y, 82, HUD_BAR.h, '賠率', () => this.payoutOverlay.setVisible(true), 'hud');
+    addButton(this, 570, HUD_BAR.y, 82, HUD_BAR.h, '規則', () => {
       this.scene.pause();
       this.scene.launch('rules');
     }, 'hud');
-    addButton(this, 656, 36, 82, 44, '重置', () => {
+    addButton(this, 656, HUD_BAR.y, 82, HUD_BAR.h, '重置', () => {
       this.session.resetChips();
       this.refresh();
     }, 'hud');
-    this.revealModeButton = addButton(this, 378, 36, 122, 44, '咪牌', () => {
+    this.revealModeButton = addButton(this, 378, HUD_BAR.y, 122, HUD_BAR.h, '咪牌', () => {
       this.revealMode = this.revealMode === 'squeeze' ? 'direct' : 'squeeze';
       writeRevealMode(this.revealMode);
       this.revealModeButton.setLabel(this.revealMode === 'squeeze' ? '咪牌' : '直接開牌');

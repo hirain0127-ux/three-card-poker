@@ -347,7 +347,10 @@ describe('payout view', () => {
   /** 一路點桌面到收完：跳過賠付、開始收、直接收完。 */
   const tapToEnd = (view: InstanceType<typeof PayoutView>) => {
     view.tap();
-    while (view.collectable) view.tap();
+    for (let taps = 0; view.collectable; taps += 1) {
+      expect(taps).toBeLessThan(2);
+      view.tap();
+    }
   };
   const dealer = dealerSpot(LAYOUT);
   const travels = (tweens: Tween[]) => tweens.filter(({ x, y }) => x !== undefined && y !== undefined);
@@ -596,10 +599,8 @@ describe('payout view', () => {
       const onStage = vi.fn();
       const view = build(scene, { onCollect: () => {}, onBanked: () => {}, onStage });
       show(view, round(deck, { ante: true }).snapshot());
-      // 賠付途中還不能收
-      expect(view.collectable).toBe(false);
-      view.collectChips();
-      expect(view.collecting).toBe(false);
+      // 2026-12-30 19:29：賠付一開始中格就是「收回籌碼」，全輸則整段都是「重複下注」
+      expect(view.collectable).toBe(offered);
       timers[0]!.run();
       expect([view.collectable, onStage.mock.calls.length]).toEqual([offered, offered ? 1 : 0]);
       if (!offered) return;
@@ -607,6 +608,51 @@ describe('payout view', () => {
       view.collectChips();
       timers.at(-1)!.run();
       expect([view.collectable, onStage.mock.calls.length]).toEqual([false, 2]);
+    });
+
+    it('collects straight away when the button is pressed during the payout', () => {
+      const snap = round('Kh Kd Tc Qh 9d 7c', { ante: true }).snapshot();
+      const { scene, tweens, timers, killed } = fakeScene();
+      const onCollect = vi.fn();
+      const view = build(scene, { onCollect, onBanked: () => {} });
+      show(view, snap);
+      const paying = [...tweens];
+      tweens.length = 0;
+      view.collectChips();
+      expect([view.collecting, view.collectable, onCollect.mock.calls.length]).toEqual([true, true, 1]);
+      // 賠付的動畫與計時器都停掉，籌碼從定位飛走
+      expect(paying.every(({ targets }) => killed.includes(targets))).toBe(true);
+      expect(timers[0]!.removed).toBe(true);
+      const flights = travels(tweens);
+      expect(flights).toHaveLength(4);
+      const places = payoutPlaces(LAYOUT, false);
+      expect(flights.slice(2).map(({ targets: { x, y, visible } }) => ({ x, y, visible }))).toEqual(
+        [places.ante.chip, places.play.chip].map((chip) => ({ ...chip, visible: true })),
+      );
+      timers.at(-1)!.run();
+      expect([view.collectable, view.collecting]).toEqual([false, true]);
+      // 收完再按不會再收一次
+      view.collectChips();
+      expect(onCollect).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers nothing before the jackpot cards are open or while the panel is up', () => {
+      const session = round('2h 5h 9h Qs 8d 3c Jh Kh', { ante: true, jackpot: true });
+      const { scene } = fakeScene();
+      const onStage = vi.fn();
+      const view = build(scene, { onCollect: () => {}, onBanked: () => {}, onStage });
+      show(view, session.snapshot());
+      expect(view.collectable).toBe(false);
+      session.revealJackpot();
+      const snap = session.snapshot();
+      let confirm = () => {};
+      view.show(settlementSummary(snap)!, { jpCards: true, returned: returnedAmount(snap), celebrate: (done) => { confirm = done; return () => {}; } });
+      view.collectChips();
+      expect([view.collectable, view.collecting]).toEqual([false, false]);
+      onStage.mockImplementation(() => expect(view.collectable).toBe(true));
+      confirm();
+      // 確認後要通知牌桌換按鈕
+      expect(onStage).toHaveBeenCalledTimes(1);
     });
   });
 

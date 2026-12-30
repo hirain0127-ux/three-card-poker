@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { readBankroll, writeBankroll } from '../src/game/bankroll';
 import { ThreeCardPokerSession } from '../src/game/session';
 import { readJackpot, resetJackpot } from '../src/jackpot/sharedJackpot';
+import { createRng } from '../src/rules/rng';
 import { stackedDeck } from './helpers';
 
 // 決策者 2026-12-30 19:19：結算當下就存檔，收回只是顯示。重整不掉錢，也不重複加
@@ -68,6 +69,33 @@ describe('the saved bankroll', () => {
     session.revealJackpot();
     expect(session.snapshot().jackpotPool.amount).toBe(1_000_300 - paid);
     expect(session.snapshot().jackpot?.returned).toBe(paid);
+  });
+
+  // 2026-12-30 19:29：任何一種注、任何結果，結算那一刻存的就是最後的餘額
+  it('never changes after the moment of settlement, over many rounds', () => {
+    const paid = new Set<string>();
+    saved = '50000000';
+    const random = createRng(1929);
+    const session = new ThreeCardPokerSession({ bankroll: 50_000_000, seed: 29, persistBankroll: (amount) => writeBankroll(amount, storage) });
+    for (let game = 0; game < 2000; game += 1) {
+      session.placeBet(random() < 0.8 ? 'ante' : 'pairPlus');
+      if (random() < 0.5) session.placeBet('pairPlus');
+      if (random() < 0.5) session.placeBet('sixCard');
+      if (random() < 0.6) session.toggleJackpot();
+      session.start();
+      if (session.snapshot().phase === 'decision') (random() < 0.8 ? session.playHand() : session.fold());
+      const atSettlement = saved;
+      if (session.snapshot().jackpotPending) session.revealJackpot();
+      const { bankroll, settlement, jackpot } = session.snapshot();
+      expect([atSettlement, saved]).toEqual([String(bankroll), String(bankroll)]);
+      if (jackpot!.returned > 0) paid.add('jackpot');
+      if (settlement!.anteBonus.net > 0) paid.add('anteBonus');
+      if (settlement!.pairPlus.net > 0) paid.add('pairPlus');
+      if (settlement!.sixCard.net > 0) paid.add('sixCard');
+      session.nextRound();
+      expect(saved).toBe(atSettlement);
+    }
+    expect([...paid].sort()).toEqual(['anteBonus', 'jackpot', 'pairPlus', 'sixCard']);
   });
 
   it('pays no jackpot after a fold, whatever the cards', () => {
