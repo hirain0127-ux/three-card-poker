@@ -25,7 +25,6 @@ import { nextReveal } from '../game/reveal';
 import { readRevealMode, writeRevealMode, type RevealMode } from '../game/squeezeSettings';
 import { subscribeJackpot } from '../jackpot/sharedJackpot';
 import { type Card } from '../rules/cards';
-import { formatHand3 } from '../rules/hand3';
 import { HAND5_NAME } from '../rules/hand5';
 import {
   CARD_DISPLAY_HEIGHT,
@@ -44,7 +43,7 @@ import { fitCamera } from '../ui/hiDpi';
 import { RevealView } from '../ui/revealView';
 import { jackpotShow } from '../ui/jackpotShow';
 import { reducedMotion, showJpCelebration } from '../ui/jpCelebration';
-import { jackpotPrize, playerHandLine } from '../ui/format';
+import { handLines, jackpotPrize } from '../ui/format';
 import { payoutItems, returnedAmount } from '../ui/payout';
 import { PayoutView } from '../ui/payoutView';
 import { settlementSummary, type SettledSpot, type SettlementSummary } from '../ui/settlement';
@@ -76,6 +75,13 @@ const JP_CARDS = LAYOUT.jpCards;
 interface GameSceneData {
   seed?: number;
 }
+
+/** 發牌：每張飛多久、下一張晚多久；玩家的三張最先發。 */
+const DEAL_MS = 280;
+const DEAL_STAGGER_MS = 40;
+const PLAYER_LANDED_MS = DEAL_MS + DEAL_STAGGER_MS * 2;
+/** 棄牌後莊家與 JP 的牌一起翻開的時間。 */
+const FLIP_ALL_MS = 200;
 
 export class GameScene extends Phaser.Scene {
   private session!: ThreeCardPokerSession;
@@ -135,6 +141,8 @@ export class GameScene extends Phaser.Scene {
   private lastPhase: string | null = null;
   private revealMode: RevealMode = 'squeeze';
   private cardsRevealed = true;
+  /** 牌型文字正在等牌落定或翻好。 */
+  private readonly heldLines = new Map<'player' | 'dealer', Phaser.Tweens.Tween>();
   private revealModeButton!: ButtonHandle;
   private squeeze?: SqueezeView;
   private readonly autoSqueeze = new AutoSqueeze({
@@ -694,6 +702,7 @@ export class GameScene extends Phaser.Scene {
       (snap.phase === 'decision' || snap.phase === 'settled')
     ) {
       this.beginReveal(snap.playerCards);
+      this.holdHandLine('player', PLAYER_LANDED_MS);
     }
     this.cardBackKey = cardBackTextureKey(snap.cardBack);
     const poolAmount = this.displayedPool ?? snap.jackpotPool.amount;
@@ -747,15 +756,7 @@ export class GameScene extends Phaser.Scene {
       this.communityLayer.removeAll(true);
     }
 
-    this.playerHandText.setText(
-      this.cardsRevealed ? playerHandLine(snap) : '',
-    );
-    if (this.dealerRevealed && snap.dealerHand) {
-      const qualify = snap.settlement?.dealerQualified ? '合格' : '不合格';
-      this.dealerHandText.setText(`莊家：${formatHand3(snap.dealerHand)}（${qualify}）`);
-    } else {
-      this.dealerHandText.setText('');
-    }
+    this.renderHandLines(snap);
 
     this.chipButtons.forEach(({ chip, image, glow }) => {
       const selected = chip === snap.selectedChip;
@@ -809,9 +810,37 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** 雙方的牌型文字；牌還在發或還沒翻開時是空的。 */
+  private renderHandLines(snap: SessionSnapshot): void {
+    const lines = handLines(snap, {
+      dealing: this.jpAccepting || this.displayedPool !== null,
+      player: this.cardsRevealed && !this.heldLines.has('player'),
+      dealer: this.dealerRevealed && !this.heldLines.has('dealer'),
+    });
+    this.playerHandText.setText(lines.player);
+    this.dealerHandText.setText(lines.dealer);
+  }
+
+  /** 牌還在飛或正在翻，等 ms 之後才寫出牌型。 */
+  private holdHandLine(who: 'player' | 'dealer', ms: number): void {
+    this.heldLines.get(who)?.remove();
+    this.heldLines.set(
+      who,
+      // 跟牌的動畫用同一個時鐘，才不會早一格寫出來
+      this.tweens.addCounter({
+        duration: ms,
+        onComplete: () => {
+          this.heldLines.delete(who);
+          this.renderHandLines(this.session.snapshot());
+        },
+      }),
+    );
+  }
+
   /** 棄牌：不用逐張翻，莊家與 JP 的牌在原位一起翻開。有押 JP 時再浮起五張給玩家看，然後結算。 */
   private revealAllAtOnce(): void {
     this.dealerRevealed = true;
+    this.holdHandLine('dealer', FLIP_ALL_MS);
     const showFive = this.session.snapshot().jackpotPending;
     if (showFive) {
       this.session.revealJackpot();
@@ -823,7 +852,7 @@ export class GameScene extends Phaser.Scene {
       (layer.list as Phaser.GameObjects.Container[]).forEach((card) => {
         const { scaleX } = card;
         card.scaleX = 0;
-        this.tweens.add({ targets: card, scaleX, duration: 200, ease: 'Sine.easeOut' });
+        this.tweens.add({ targets: card, scaleX, duration: FLIP_ALL_MS, ease: 'Sine.easeOut' });
       });
     });
     if (!showFive) {
@@ -948,8 +977,8 @@ export class GameScene extends Phaser.Scene {
           x: endX,
           y: endY,
           alpha: 1,
-          duration: 280,
-          delay: (layerIndex * 3 + index) * 40,
+          duration: DEAL_MS,
+          delay: (layerIndex * 3 + index) * DEAL_STAGGER_MS,
           ease: 'Cubic.easeOut',
         });
       });

@@ -14,6 +14,30 @@ export function playerHandLine({ playerHand, settlement }: Pick<SessionSnapshot,
   return playerHand ? `玩家：${formatHand3(playerHand)}${settlement?.folded ? '（棄牌）' : ''}` : '';
 }
 
+interface HandsShown {
+  /** 牌還沒發到桌上，包括莊家正在收 JP 籌碼、彩池正在加。 */
+  dealing: boolean;
+  /** 玩家的牌已經翻開（咪完牌）。 */
+  player: boolean;
+  /** 莊家的牌已經翻開。 */
+  dealer: boolean;
+}
+
+/** 牌桌上雙方的牌型文字，對應的牌翻開後才有，否則等於咪牌前先看到結果。 */
+export function handLines(
+  snap: Pick<SessionSnapshot, 'playerHand' | 'dealerHand' | 'settlement'>,
+  { dealing, player, dealer }: HandsShown,
+): { player: string; dealer: string } {
+  const { dealerHand, settlement } = snap;
+  return {
+    player: player && !dealing ? playerHandLine(snap) : '',
+    dealer:
+      dealer && !dealing && dealerHand
+        ? `莊家：${formatHand3(dealerHand)}（${settlement?.dealerQualified ? '合格' : '不合格'}）`
+        : '',
+  };
+}
+
 /** JP 有賠付時，慶祝面板要顯示的牌型與總額；沒中、沒押、棄牌或還沒開都是 null。 */
 export function jackpotPrize({ jackpot }: Pick<SessionSnapshot, 'jackpot'>): { hand: string; amount: number } | null {
   return jackpot?.hand && jackpot.returned > 0 ? { hand: HAND5_NAME[jackpot.hand.category].zh, amount: jackpot.returned } : null;
