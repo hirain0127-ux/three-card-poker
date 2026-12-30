@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { gameHeightFor } from '../src/config/game';
 import { SHARED_BALANCE, SHARED_FOOTER, SHARED_SETTLE, buttonRow } from '../src/ui/sharedLayout';
-import { SETTLE_PANEL_H } from '../src/ui/settlement';
 import { tableLayout } from '../src/ui/tableLayout';
 
 vi.mock('phaser', () => ({ default: {} }));
 const { balanceRow } = await import('../src/ui/balance');
+const { PAYOUT_TOTAL } = await import('../src/ui/payout');
+
+/** 另一桌仍在用的結算面板高度。 */
+const SETTLE_PANEL_H = SHARED_SETTLE.rules[1] + 18;
 
 describe('game height', () => {
   it('fills a portrait phone and keeps the design ratio on wide screens', () => {
@@ -40,12 +43,10 @@ describe('table layout', () => {
     expect(l.prints.anteBonusY + 40).toBeLessThan(buttonTop);
     expect(l.prints.pairY + 58 * l.prints.pairScale).toBeLessThan(chipTop);
     expect(l.prints.pairY - 58 * l.prints.pairScale).toBeGreaterThan(l.playerBottom);
-    // 結算面板在所有牌的下方、按鈕上方，彈出時多衝的那一點也碰不到
-    expect(l.settleY - SETTLE_PANEL_H / 2).toBeCloseTo(l.jpCards.y + jpCardHalf + SHARED_SETTLE.belowCards);
-    expect(l.settleY + SETTLE_PANEL_H / 2).toBeLessThan(buttonTop);
-    const popHalf = (SETTLE_PANEL_H / 2) * 1.04;
-    expect(l.settleY - popHalf).toBeGreaterThan(Math.max(l.playerBottom, l.jpCards.y + jpCardHalf));
-    expect(l.settleY + popHalf).toBeLessThan(buttonTop);
+    // 合計那一行在所有牌與注區的下方、按鈕上方，彈到定位後哪裡都碰不到
+    const totalY = height - PAYOUT_TOTAL.fromBottom;
+    expect(totalY - PAYOUT_TOTAL.h / 2).toBeGreaterThan(Math.max(l.play.y + l.play.box / 2, l.jpCards.y + jpCardHalf));
+    expect(totalY + PAYOUT_TOTAL.h / 2).toBeLessThan(buttonTop);
     expect(l.jpCards.x + 82).toBeLessThanOrEqual(l.pair.x - l.radius + 3);
     expect(l.pair.x + l.radius).toBeLessThan(360 - l.radius);
   });
@@ -65,7 +66,7 @@ describe('table layout', () => {
     expect(l.pair.y + l.radius).toBeLessThan(top);
     expect(l.playerBottom).toBeLessThan(top);
     expect(l.jpCards.y + (l.cardHeight * l.jpCards.scale) / 2).toBeLessThan(top);
-    expect(l.settleY + (SETTLE_PANEL_H / 2) * 1.04).toBeLessThan(top);
+    expect(right).toBeLessThan(PAYOUT_TOTAL.x - PAYOUT_TOTAL.w / 2);
     expect(l.prints.anteBonusY + 40).toBeLessThan(top);
     // 咪牌的「全部打開」中心 530、寬 220
     expect(right).toBeLessThan(530 - 110);

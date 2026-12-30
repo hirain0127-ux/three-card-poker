@@ -1,6 +1,5 @@
 import { GAME_HEIGHT } from '../config/game';
-import { SETTLE_PANEL_H } from './settlement';
-import { SHARED_BALANCE, SHARED_FOOTER, SHARED_SETTLE } from './sharedLayout';
+import { SHARED_BALANCE, SHARED_FOOTER } from './sharedLayout';
 
 const CARD_ASPECT = 2.5 / 3.5;
 /** 三張牌剛好排滿桌面寬度時的高度。 */
@@ -71,10 +70,10 @@ export function tableLayout(height: number) {
       pairY: chipsTop - 10 - 58 * pairScale,
       pairScale,
     },
-    /** 結算面板的中心，從彈出到定位都不變，在最下面那排牌（JP）的下方。 */
-    settleY: jpBottom + SHARED_SETTLE.belowCards + SETTLE_PANEL_H / 2,
   };
 }
+
+export type TableLayout = ReturnType<typeof tableLayout>;
 
 export const LAYOUT = tableLayout(GAME_HEIGHT);
 

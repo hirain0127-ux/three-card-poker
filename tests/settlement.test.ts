@@ -23,18 +23,18 @@ const DECKS = {
 
 describe('settlement summary', () => {
   it.each([
-    ['win', '贏 +'],
-    ['lose', '輸 -'],
-    ['push', '平手 0'],
-  ] as const)('says %s in the headline', (verdict, start) => {
+    ['win', '本局 +200'],
+    ['lose', '本局 -200'],
+    ['push', '本局 平手'],
+  ] as const)('says %s in the one-line total', (verdict, line) => {
     const { summary } = play(DECKS[verdict], ['ante']);
     expect(summary.verdict).toBe(verdict);
-    expect(summary.headline.startsWith(start)).toBe(true);
+    expect(summary.headline).toBe(line);
   });
 
   it('marks a fold and what was not played', () => {
     const { summary } = play(DECKS.lose, ['ante', 'pairPlus'], { fold: true });
-    expect(summary.headline).toBe('棄牌　輸 -200');
+    expect(summary.headline).toBe('棄牌　本局 -200');
     expect(summary.bets.map(({ label, net, note }) => [label, net ?? note])).toEqual([
       ['Ante', -100],
       ['Play', '已棄牌'],
@@ -52,7 +52,7 @@ describe('settlement summary', () => {
     expect(waiting.summary.bets.at(-1)).toMatchObject({ net: null, note: '開牌中' });
     const open = play(DECKS.lose, ['ante'], { jackpot: true, openJackpot: true });
     expect(open.summary.total).toBe(-200 + open.snap.jackpot!.net);
-    expect(open.summary.caption).toBe('本局合計');
+    expect(open.summary.caption).toBe('');
   });
 
   it('adds up to the total shown', () => {

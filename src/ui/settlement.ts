@@ -1,13 +1,13 @@
 import type { SessionSnapshot } from '../game/session';
 import { signedAmount } from './format';
-import { SHARED_SETTLE } from './sharedLayout';
-
-/** 只列輸贏、總額與各注結果，牌型看牌面；高度到第二條線的位置再留一點邊，與 Ultimate Texas Hold'em 相同。 */
-export const SETTLE_PANEL_H = SHARED_SETTLE.rules[1] + 18;
 
 export type Verdict = 'win' | 'lose' | 'push';
 
+/** 桌上會派彩的位置；Ante Bonus 沒有注區，放在 Ante 旁邊。 */
+export type SettledSpot = 'ante' | 'play' | 'anteBonus' | 'pairPlus' | 'sixCard' | 'jackpot';
+
 export interface SettlementBet {
+  spot: SettledSpot;
   label: string;
   /** 沒有輸贏金額時為 null，改顯示 note。 */
   net: number | null;
@@ -16,17 +16,15 @@ export interface SettlementBet {
 
 export interface SettlementSummary {
   verdict: Verdict;
-  /** 面板上的大字，例如「贏 +1,200」。 */
+  /** 本局合計那一行，例如「本局 +1,200」。 */
   headline: string;
+  /** 合計旁的小字，沒有就是空的。 */
   caption: string;
   total: number;
   bets: SettlementBet[];
 }
 
-const WORD: Record<Verdict, string> = { win: '贏', lose: '輸', push: '平手' };
-
 export const verdictOf = (net: number): Verdict => (net > 0 ? 'win' : net < 0 ? 'lose' : 'push');
-export const verdictWord = (net: number): string => WORD[verdictOf(net)];
 
 /** 每一注與本局合計的輸贏，金額都是扣掉本金後的淨額。JP 還沒開時先不算進合計。 */
 export function settlementSummary(snap: SessionSnapshot): SettlementSummary | null {
@@ -35,23 +33,25 @@ export function settlementSummary(snap: SessionSnapshot): SettlementSummary | nu
     return null;
   }
   const total = s.mainNet + (jackpot?.net ?? 0);
-  const line = (label: string, bet: { net: number; result: string }, note = '未下注'): SettlementBet => ({
+  const line = (spot: SettledSpot, label: string, bet: { net: number; result: string }, note = '未下注'): SettlementBet => ({
+    spot,
     label,
     net: bet.result === 'none' ? null : bet.net,
     note,
   });
   return {
     verdict: verdictOf(total),
-    headline: `${s.folded ? '棄牌　' : ''}${verdictWord(total)} ${signedAmount(total)}`,
-    caption: jackpotPending ? '本局合計（JP 開牌中）' : '本局合計',
+    headline: `${s.folded ? '棄牌　' : ''}本局 ${total === 0 ? '平手' : signedAmount(total)}`,
+    caption: jackpotPending ? 'JP 開牌中' : '',
     total,
     bets: [
-      line('Ante', s.ante),
-      line('Play', s.play, s.folded ? '已棄牌' : '未跟注'),
-      line('Ante Bonus', s.anteBonus, '無'),
-      line('Pair Plus', s.pairPlus),
-      line('6 Card', s.sixCard),
+      line('ante', 'Ante', s.ante),
+      line('play', 'Play', s.play, s.folded ? '已棄牌' : '未跟注'),
+      line('anteBonus', 'Ante Bonus', s.anteBonus, '無'),
+      line('pairPlus', 'Pair Plus', s.pairPlus),
+      line('sixCard', '6 Card', s.sixCard),
       {
+        spot: 'jackpot',
         label: 'JP',
         net: jackpot?.wagered ? jackpot.net : null,
         note: jackpotPending ? '開牌中' : '未下注',
