@@ -106,14 +106,14 @@ describe('clearing one bet spot', () => {
     return session;
   };
 
-  it.each<[ClearableSpot, number]>([['ante', 200], ['pairPlus', 100], ['sixCard', 100], ['jackpot', 100]])(
+  it.each<[ClearableSpot, number]>([['ante', 200], ['pairPlus', 100], ['sixCard', 100], ['jackpot', 300]])(
     'takes back all of %s and leaves the others',
     (spot, amount) => {
       const session = loaded();
-      expect(session.snapshot().bankroll).toBe(9500);
+      expect(session.snapshot().bankroll).toBe(9300);
       expect(session.clearSpot(spot).ok).toBe(true);
       const after = session.snapshot();
-      expect(after.bankroll).toBe(9500 + amount);
+      expect(after.bankroll).toBe(9300 + amount);
       expect([after.ante, after.pairPlus, after.sixCard, after.jackpotBet]).toEqual([
         spot === 'ante' ? 0 : 200,
         spot === 'pairPlus' ? 0 : 100,

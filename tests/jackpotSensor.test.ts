@@ -30,6 +30,6 @@ describe('jackpot sensor and pool rate', () => {
   it('sends the configured share of the jackpot wager into the pool', () => {
     expect(JACKPOT_POOL_RATE).toBe(1);
     expect(JACKPOT_CONTRIBUTION).toBe(JACKPOT_WAGER * JACKPOT_POOL_RATE);
-    expect(JACKPOT_CONTRIBUTION).toBe(100);
+    expect(JACKPOT_CONTRIBUTION).toBe(300);
   });
 });

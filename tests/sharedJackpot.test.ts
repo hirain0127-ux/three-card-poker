@@ -27,7 +27,7 @@ describe('shared jackpot storage', () => {
     });
     expect(JSON.parse(storage.getItem(JACKPOT_STORAGE_KEY) ?? '')).toEqual(state);
     expect(JACKPOT_SEED).toBe(1_000_000);
-    expect(JACKPOT_CONTRIBUTION).toBe(100);
+    expect(JACKPOT_CONTRIBUTION).toBe(300);
   });
 
   it('adds the configured contribution for each wager', () => {

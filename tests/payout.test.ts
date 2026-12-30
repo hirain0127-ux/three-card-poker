@@ -127,7 +127,7 @@ describe('the books', () => {
       session.start();
       if (session.snapshot().phase === 'decision') (random() < 0.75 ? session.playHand() : session.fold());
       const bets = session.snapshot();
-      const staked = bets.ante + bets.pairPlus + bets.sixCard + bets.play + (bets.jackpotBet ? 100 : 0);
+      const staked = bets.ante + bets.pairPlus + bets.sixCard + bets.play + (bets.jackpotBet ? 300 : 0);
       if (session.snapshot().jackpotPending) session.revealJackpot();
       const snap = session.snapshot();
       const { settlement: s, jackpot } = snap;

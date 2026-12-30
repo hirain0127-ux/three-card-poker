@@ -76,7 +76,7 @@ describe('betting session', () => {
     expect(settled.jackpot?.hand?.category).toBe('threeOfAKind');
   });
 
-  it('places a fixed 100 jackpot wager and contributes the full wager to the pool', () => {
+  it('places a fixed 300 jackpot wager and contributes the full wager to the pool', () => {
     const session = new ThreeCardPokerSession({ bankroll: STARTING_BANKROLL, seed: 1 });
     session.placeBet('ante');
     session.toggleJackpot();
@@ -86,6 +86,78 @@ describe('betting session', () => {
     session.start();
     expect(readJackpot().amount).toBe(JACKPOT_SEED + JACKPOT_CONTRIBUTION);
     expect(JACKPOT_CONTRIBUTION).toBe(JACKPOT_WAGER);
+  });
+
+  describe('the fixed 300 jackpot wager', () => {
+    const table = (bankroll = STARTING_BANKROLL) => new ThreeCardPokerSession({ bankroll, seed: 1 });
+
+    it('takes 300 whatever chip is selected and gives it back on a second tap', () => {
+      const session = table();
+      session.selectChip(1000);
+      session.toggleJackpot();
+      expect([session.snapshot().bankroll, session.spotAmount('jackpot')]).toEqual([9700, 300]);
+      session.toggleJackpot();
+      expect([session.snapshot().bankroll, session.spotAmount('jackpot')]).toEqual([10_000, 0]);
+    });
+
+    it('gives 300 back when the spot is cleared', () => {
+      const session = table();
+      session.toggleJackpot();
+      expect(session.clearSpot('jackpot').ok).toBe(true);
+      expect([session.snapshot().bankroll, session.snapshot().jackpotBet]).toEqual([10_000, false]);
+    });
+
+    it('is refused with 299 and accepted with 300', () => {
+      const poor = table(299);
+      expect(poor.toggleJackpot()).toEqual({ ok: false, message: '籌碼不足，無法押 JP。' });
+      expect([poor.snapshot().bankroll, poor.snapshot().jackpotBet]).toEqual([299, false]);
+      const just = table(300);
+      expect(just.toggleJackpot().ok).toBe(true);
+      expect(just.snapshot().bankroll).toBe(0);
+    });
+
+    it('sends 300 into the pool each round, and again on a rebet', () => {
+      const session = table();
+      session.placeBet('ante');
+      session.toggleJackpot();
+      session.start();
+      session.fold();
+      expect(readJackpot().amount).toBe(JACKPOT_SEED + 300);
+      session.revealJackpot();
+      const before = session.snapshot().bankroll;
+      expect(session.rebet().ok).toBe(true);
+      expect(session.snapshot().bankroll).toBe(before - 100 - 300);
+      session.start();
+      expect(readJackpot().amount).toBe(JACKPOT_SEED + 600);
+    });
+
+    it.each([
+      ['four of a kind', '7c 7d 7h Qc 8d 3s 7s Ks', 90_000],
+      ['three of a kind', '7c 7d 2h Qc 8d 3s 7h Ks', 2_700],
+    ])('pays %s by the wager, stake included, and leaves the pool alone', (_name, deck, paid) => {
+      const session = table();
+      session.setNextDeck(stackedDeck(deck));
+      session.placeBet('ante');
+      session.toggleJackpot();
+      session.start();
+      session.playHand();
+      const before = session.snapshot().bankroll;
+      session.revealJackpot();
+      const { jackpot, bankroll } = session.snapshot();
+      expect([jackpot?.returned, jackpot?.net, bankroll - before]).toEqual([paid, paid - 300, paid]);
+      expect(readJackpot().amount).toBe(JACKPOT_SEED + 300);
+    });
+
+    it('pays the straight flush by the pool, not by the wager', () => {
+      const session = table();
+      session.setNextDeck(stackedDeck('5h 6h 7h Qs 8d 3c 8h 9h'));
+      session.placeBet('ante');
+      session.toggleJackpot();
+      session.start();
+      session.playHand();
+      session.revealJackpot();
+      expect(session.snapshot().jackpot?.returned).toBe((JACKPOT_SEED + 300) / 10);
+    });
   });
 
   it('clears current bets and refunds chips', () => {
@@ -131,7 +203,7 @@ describe('betting session', () => {
     session.revealJackpot();
     const snap = session.snapshot();
     expect(snap.jackpot?.hand?.category).toBe('threeOfAKind');
-    expect(snap.jackpot?.returned).toBe(900);
+    expect(snap.jackpot?.returned).toBe(2700);
     expect(readJackpot().amount).toBe(JACKPOT_SEED + JACKPOT_CONTRIBUTION);
   });
 

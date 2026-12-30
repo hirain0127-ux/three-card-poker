@@ -611,20 +611,18 @@ export class GameScene extends Phaser.Scene {
   }
 
   private playJackpotCollect(onDone: () => void): void {
-    const chip = this.add
-      .image(360, JP_Y, chipTextureKey(100))
-      .setDisplaySize(SPOT_CHIP_SIZE, SPOT_CHIP_SIZE)
-      .setDepth(12);
+    const chips = this.add.container(360, JP_Y).setDepth(12);
+    this.renderBetStack(chips, JACKPOT_WAGER);
     this.jpStack.removeAll(true);
     this.tweens.add({
-      targets: chip,
+      targets: chips,
       x: 360,
       y: DEALER_Y,
       alpha: 0,
       duration: 520,
       ease: 'Cubic.easeIn',
       onComplete: () => {
-        chip.destroy();
+        chips.destroy();
         onDone();
       },
     });

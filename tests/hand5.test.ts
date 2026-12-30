@@ -45,12 +45,12 @@ describe('PTMGL01 jackpot payouts', () => {
   });
 
   it.each([
-    ['9c 9d 9h 9s 2c', 30_000],
-    ['8c 8d 8h 3s 3c', 5_000],
-    ['As Js 9s 4s 2s', 4_000],
-    ['9c 8d 7h 6s 5c', 3_000],
-    ['7c 7d 7h Ks 2c', 900],
-  ] as const)('pays %s a fixed %s for a 100 wager and does not take from the pool', (hand, payout) => {
+    ['9c 9d 9h 9s 2c', 90_000],
+    ['8c 8d 8h 3s 3c', 15_000],
+    ['As Js 9s 4s 2s', 12_000],
+    ['9c 8d 7h 6s 5c', 9_000],
+    ['7c 7d 7h Ks 2c', 2_700],
+  ] as const)('pays %s a fixed %s for a 300 wager and does not take from the pool', (hand, payout) => {
     const result = resolveJackpot(cards(hand), pool, JACKPOT_WAGER);
     expect(result.win).toBe(true);
     expect(result.payout).toBe(payout);

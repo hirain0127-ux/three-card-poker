@@ -84,13 +84,13 @@ describe('jackpot celebration panel', () => {
     expect(shared).toEqual({
       centerY: 0.45,
       depth: 30,
-      dim: { color: 0x1a0306, alpha: 0.74 },
+      dim: { color: 0x4a0714, alpha: 0.78 },
       panel: { w: 600, h: 520, radius: 36, top: '#c4182a', bottom: '#5e0815', border: '#ffd76a', borderW: 8, inner: '#b8862b', innerGap: 14, glow: 44, popMs: 380, popFrom: 0.5 },
       title: { text: 'JP 中獎', y: -172, fontSize: 76, top: '#fffbe0', bottom: '#ffb91f', stroke: '#4a0610', strokeW: 10, star: '★', starX: 226, starSize: 44 },
       hand: { y: -84, fontSize: 38, color: '#fff4d6' },
       amount: { y: 26, fontSize: 96, maxW: 520, top: '#fffbe0', bottom: '#ffc72e', stroke: '#4a0610', strokeW: 12, countMs: 1400, popScale: 1.22, popMs: 180 },
       button: { text: '確認', y: 172, w: 300, h: 92, radius: 46, top: '#fff0a8', bottom: '#f0a500', border: '#fffbe0', borderW: 4, fontSize: 40, color: '#7a0c18', pulse: 1.05, pulseMs: 620 },
-      rays: { radius: 620, count: 14, color: '255,214,102', alpha: 0.5, turnMs: 24000 },
+      rays: { radius: 620, count: 14, color: '255,214,102', alpha: 0.7, turnMs: 24000 },
       fireworks: {
         everyMs: 260,
         perBurst: 24,

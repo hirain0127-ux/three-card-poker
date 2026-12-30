@@ -15,8 +15,8 @@ export const MIN_BET = 100;
 
 export const BET_UNIT = 100;
 
-/** JP 固定押注金額，不可加碼。 */
-export const JACKPOT_WAGER = 100;
+/** JP 固定押注金額，不可加碼（決策者 2026-12-30 17:49）。兩款遊戲共用彩池，金額要相同。 */
+export const JACKPOT_WAGER = 300;
 
 export const JACKPOT_STORAGE_KEY = 'shared-poker-jp-v1';
 
