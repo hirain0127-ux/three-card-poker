@@ -458,52 +458,49 @@ describe('payout view', () => {
     expect(view.collecting).toBe(true);
   });
 
-  describe('with a jackpot win', () => {
+  // 決策者 2026-12-30 17:36：慶祝面板等籌碼都收回後才出現
+  describe('when it is all over', () => {
     const JP_WIN = '2h 5h 9h Qs 8d 3c Jh Kh';
-    const celebrate = (deck: string, options: { reduced?: boolean; fold?: boolean; jackpot?: boolean } = {}) => {
-      const session = round(deck, { ante: true, jackpot: options.jackpot ?? true }, options.fold ? 'fold' : 'play');
+    const start = (deck: string, jackpot: boolean) => {
+      const session = round(deck, { ante: true, jackpot });
       const { scene, timers } = fakeScene();
-      const celebration = { play: vi.fn(), stop: vi.fn() };
-      const view = build(scene, { onCollect: () => {}, onBanked: () => {}, ...(options.reduced ? {} : { celebration }) });
-      if (session.snapshot().jackpotPending && !options.fold) {
-        show(view, session.snapshot());
-        timers.shift()!.run();
-        expect([timers.length, view.collecting, celebration.play.mock.calls.length]).toEqual([0, false, 0]);
-      }
-      if (session.snapshot().jackpotPending) session.revealJackpot();
+      const onDone = vi.fn();
+      const view = build(scene, { onCollect: () => {}, onBanked: () => {}, onDone });
       show(view, session.snapshot());
-      return { view, timers, celebration, session };
+      return { session, timers, onDone, view };
     };
 
-    it('celebrates as the jackpot amount pops, and collects only afterwards', () => {
-      const { view, timers, celebration } = celebrate(JP_WIN);
-      expect(timers.map(({ ms }) => ms)).toEqual([PAYOUT_TIMING.push]);
+    it('reports once, only after the jackpot is paid and the chips are in', () => {
+      const { session, timers, onDone, view } = start(JP_WIN, true);
       timers[0]!.run();
-      expect(celebration.play).toHaveBeenCalledTimes(1);
-      expect(celebration.play.mock.calls[0]![0]).toEqual(payoutPlaces(LAYOUT, true).jackpot.chip);
-      expect(view.collecting).toBe(false);
-      (celebration.play.mock.calls[0]![1] as () => void)();
-      expect(view.collecting).toBe(true);
+      expect(onDone).not.toHaveBeenCalled();
+      session.revealJackpot();
+      show(view, session.snapshot());
+      // JP 贏也跟一般一樣停一下就收，不再等煙火
+      expect(timers[1]!.ms).toBe(PAYOUT_TIMING.push + PAYOUT_TIMING.pop + SHARED_COLLECT.pauseMs);
+      timers[1]!.run();
+      expect([view.collecting, onDone.mock.calls.length]).toEqual([true, 0]);
+      expect(timers[2]!.ms).toBe(collectSchedule(5).end);
+      timers[2]!.run();
+      expect(onDone).toHaveBeenCalledTimes(1);
     });
 
-    it.each([
-      ['the jackpot loses', 'Kh Kd Tc Qh 9d 7c 2s 3h', {}],
-      ['the hand is folded', JP_WIN, { fold: true }],
-      ['no jackpot was bet', 'Kh Kd Tc Qh 9d 7c', { jackpot: false }],
-    ])('does not when %s', (_name, deck, options) => {
-      const { timers, celebration } = celebrate(deck, options);
-      timers.forEach(({ run }) => run());
-      expect(celebration.play).not.toHaveBeenCalled();
+    it('reports at once after a skip, but not while the jackpot is still to come', () => {
+      const { session, onDone, view } = start(JP_WIN, true);
+      view.skip();
+      expect(onDone).not.toHaveBeenCalled();
+      session.revealJackpot();
+      show(view, session.snapshot());
+      onDone.mockImplementation(() => expect(view.banked).toBe(returnedAmount(session.snapshot())));
+      view.skip();
+      expect(onDone).toHaveBeenCalledTimes(1);
     });
 
-    it('goes straight to collecting with reduced motion, and stops when cleared', () => {
-      const calm = celebrate(JP_WIN, { reduced: true });
-      calm.timers[0]!.run();
-      expect(calm.view.collecting).toBe(true);
-      const { view, timers, celebration } = celebrate(JP_WIN);
+    it('stays quiet when the table is cleared halfway', () => {
+      const { timers, onDone, view } = start('Kh Kd Tc Qh 9d 7c', false);
       view.clear();
-      expect(timers[0]!.removed).toBe(true);
-      expect(celebration.stop).toHaveBeenCalled();
+      expect(timers.every(({ removed }) => removed)).toBe(true);
+      expect(onDone).not.toHaveBeenCalled();
     });
   });
 
@@ -539,7 +536,7 @@ describe('payout view', () => {
     const start = (snap: SessionSnapshot) => {
       const stage = fakeScene();
       const busy: boolean[] = [];
-      const hooks = { onCollect: vi.fn(), onBanked: vi.fn(), onBusy: (on: boolean) => { busy.push(on); }, celebration: { play: vi.fn(), stop: vi.fn() } };
+      const hooks = { onCollect: vi.fn(), onBanked: vi.fn(), onBusy: (on: boolean) => { busy.push(on); }, onDone: vi.fn() };
       const view = build(stage.scene, hooks);
       show(view, snap);
       const nodes = () => stage.root as Node[];
@@ -558,7 +555,7 @@ describe('payout view', () => {
       expect([view.collecting, view.banked]).toEqual([true, returnedAmount(snap)]);
       expect(hooks.onCollect).toHaveBeenCalled();
       expect(hooks.onBanked).toHaveBeenCalled();
-      expect(hooks.celebration.stop).toHaveBeenCalled();
+      expect(hooks.onDone).toHaveBeenCalledTimes(1);
       expect(timers.at(-1)!.removed).toBe(true);
       expect(tweens.every(({ targets }) => killed.includes(targets))).toBe(true);
       expect(chips()).toHaveLength(0);
@@ -581,7 +578,7 @@ describe('payout view', () => {
       expect(view.collecting).toBe(false);
       view.skip();
       expect(chips()).toHaveLength(0);
-      expect([view.banked, hooks.celebration.play.mock.calls.length]).toEqual([returnedAmount(session.snapshot()), 0]);
+      expect([view.banked, hooks.onDone.mock.calls.length]).toEqual([returnedAmount(session.snapshot()), 1]);
     });
 
     it('has nothing to collect when everything lost', () => {

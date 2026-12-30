@@ -29,12 +29,6 @@ interface ShowOptions {
   returned: number | null;
 }
 
-/** 中 JP 的慶祝，放完後呼叫 onDone；stop 不會。 */
-export interface Celebration {
-  play(at: { x: number; y: number }, onDone: () => void): void;
-  stop(): void;
-}
-
 interface PayoutHooks {
   /** 開始收籌碼，注區上的原注要拿掉。 */
   onCollect: () => void;
@@ -44,8 +38,8 @@ interface PayoutHooks {
   onBusy?: (busy: boolean) => void;
   /** 各注區旁的小字（輸多少、沒押的 0），內容由牌桌寫，收回時跟著淡出。 */
   betLabels?: Partial<Record<SettledSpot, Phaser.GameObjects.Text>>;
-  /** 使用者要求減少動態效果時沒有。 */
-  celebration?: Celebration;
+  /** 整局結算完（含收回）或被跳過後呼叫一次；JP 還沒開、換局清桌都不會。 */
+  onDone?: () => void;
 }
 
 /**
@@ -65,7 +59,7 @@ export class PayoutView {
   /** 每個動畫的最後樣子，跳過時依序套用。 */
   private readonly endings: Array<() => void> = [];
   private returned: number | null = null;
-  /** 下一步：放煙火、收回籌碼或結束。 */
+  /** 下一步：收回籌碼或結束。 */
   private nextStep?: Phaser.Time.TimerEvent;
   private readonly shown = new Set<SettledSpot>();
   /** 籌碼開始收了，檯面上不再有注。 */
@@ -101,20 +95,16 @@ export class PayoutView {
       // 全輸沒有籌碼可收，一樣停一下再把字清掉
       this.nextStep = this.scene.time.delayedCall(end + SHARED_COLLECT.pauseMs, () => {
         this.fadeLabels();
-        this.nextStep = this.scene.time.delayedCall(SHARED_COLLECT.labelFadeMs, () => this.hooks.onBusy?.(false));
+        this.nextStep = this.scene.time.delayedCall(SHARED_COLLECT.labelFadeMs, () => this.finish());
       });
       return;
     }
-    const { celebration } = this.hooks;
-    const jackpot = items.filter(({ kind }) => kind === 'win').findIndex(({ spot }) => spot === 'jackpot');
-    if (celebration && jackpot >= 0) {
-      // JP 金額彈出的同時放煙火，放完才收
-      this.nextStep = this.scene.time.delayedCall(winAt[jackpot]! + PAYOUT_TIMING.push, () =>
-        celebration.play(this.places.jackpot.chip, () => this.collect(returned)),
-      );
-    } else {
-      this.nextStep = this.scene.time.delayedCall(end + SHARED_COLLECT.pauseMs, () => this.collect(returned));
-    }
+    this.nextStep = this.scene.time.delayedCall(end + SHARED_COLLECT.pauseMs, () => this.collect(returned));
+  }
+
+  private finish(): void {
+    this.hooks.onBusy?.(false);
+    this.hooks.onDone?.();
   }
 
   /** 直接到最後的樣子：籌碼收完、字清掉、餘額加完。JP 還沒開時只到派完彩，籌碼與字留著等 JP。 */
@@ -131,13 +121,15 @@ export class PayoutView {
       this.hooks.onCollect();
       this.hooks.onBanked();
     }
+    if (this.returned !== null) {
+      this.hooks.onDone?.();
+    }
   }
 
   /** 停掉所有動畫與還沒做的步驟。 */
   private halt(): void {
     this.nextStep?.remove();
     this.nextStep = undefined;
-    this.hooks.celebration?.stop();
     this.scene.tweens.killTweensOf([...this.parts, ...this.allLabels()]);
     this.hooks.onBusy?.(false);
   }
@@ -229,7 +221,7 @@ export class PayoutView {
       });
     const piles = [...stakes, ...this.winnings];
     const { flyAt, rollAt, fadeAt, end } = collectSchedule(piles.length);
-    this.nextStep = this.scene.time.delayedCall(end, () => this.hooks.onBusy?.(false));
+    this.nextStep = this.scene.time.delayedCall(end, () => this.finish());
     const { flyMs, rollMs, ease, endScale, fadeFrom } = SHARED_COLLECT;
     const to = { x: SHARED_BALANCE.x, y: this.stageHeight - SHARED_BALANCE.fromBottom };
     piles.forEach((pile, index) => {

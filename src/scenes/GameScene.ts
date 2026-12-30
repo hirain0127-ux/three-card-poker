@@ -4,6 +4,7 @@ import {
   DESIGN_OFFSET_Y,
   FONT_FAMILY,
   GAME_HEIGHT,
+  GAME_WIDTH,
   JACKPOT_WAGER,
   WESTERN_FONT,
   formatAmount,
@@ -36,13 +37,14 @@ import {
 } from '../ui/cards';
 import { breakdownAmount, chipTextureKey, ensureChipTextures } from '../ui/chips';
 import { addArcPrint, addFeltPrint } from '../ui/feltPrint';
-import { Fireworks, prefersReducedMotion } from '../ui/fireworks';
 import { preloadHands } from '../ui/hands';
 import { addBalance, type BalanceView } from '../ui/balance';
 import { BetPressInput } from '../ui/betPressInput';
 import { fitCamera } from '../ui/hiDpi';
 import { RevealView } from '../ui/revealView';
 import { jackpotShow } from '../ui/jackpotShow';
+import { reducedMotion, showJpCelebration } from '../ui/jpCelebration';
+import { jackpotPrize, playerHandLine } from '../ui/format';
 import { payoutItems, returnedAmount } from '../ui/payout';
 import { PayoutView } from '../ui/payoutView';
 import { settlementSummary, type SettledSpot, type SettlementSummary } from '../ui/settlement';
@@ -103,7 +105,8 @@ export class GameScene extends Phaser.Scene {
   private revealing: 'dealer' | 'jackpot' | null = null;
   private cardBackKey = cardBackTextureKey('red');
   private payouts!: PayoutView;
-  private fireworks!: Fireworks;
+  /** 關掉 JP 慶祝面板；沒開時是空的。 */
+  private closeCelebration?: () => void;
   /** 桌布上的賠率字，派彩時淡掉，讓金額清楚。 */
   private feltPrints: Phaser.GameObjects.Text[] = [];
   /** 目前派的是哪一局、JP 開了沒。同一份結算只派一次。 */
@@ -173,8 +176,6 @@ export class GameScene extends Phaser.Scene {
     ensureCardTextures(this);
     ensureButtonTextures(this);
     this.drawTable();
-    // 在桌布之後、牌與籌碼之前建立，火花才會在它們底下
-    this.fireworks = new Fireworks(this, GAME_HEIGHT);
     this.buildHud();
     this.buildCards();
     this.buildBets();
@@ -372,7 +373,7 @@ export class GameScene extends Phaser.Scene {
         sixCard: this.sixCardAmountText,
         jackpot: this.jpAmountText,
       },
-      celebration: prefersReducedMotion() ? undefined : this.fireworks,
+      onDone: () => this.celebrateJackpot(),
     });
   }
 
@@ -647,6 +648,19 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** 籌碼都收回後，JP 有賠付才慶祝；面板蓋住桌面，按「確認」才關。 */
+  private celebrateJackpot(): void {
+    const prize = jackpotPrize(this.session.snapshot());
+    if (prize) {
+      this.closeCelebration?.();
+      this.closeCelebration = showJpCelebration(this, {
+        stage: { w: GAME_WIDTH, h: GAME_HEIGHT },
+        ...prize,
+        calm: reducedMotion(),
+      });
+    }
+  }
+
   /** 左下籌碼。這局收回的籌碼要等飛進框裡才加，開牌與派彩時先不透露。 */
   private showBalance(): void {
     const snap = this.session.snapshot();
@@ -661,6 +675,8 @@ export class GameScene extends Phaser.Scene {
       this.autoSqueeze.cancel();
       this.squeeze?.hide();
       this.reveal?.hide();
+      this.closeCelebration?.();
+      this.closeCelebration = undefined;
       this.inspectOverlay?.setVisible(false);
       this.inspectImage?.setTexture(this.cardBackKey);
       releaseLargeCardTextures(this);
@@ -734,7 +750,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.playerHandText.setText(
-      this.cardsRevealed && snap.playerHand ? `玩家：${formatHand3(snap.playerHand)}` : '',
+      this.cardsRevealed ? playerHandLine(snap) : '',
     );
     if (this.dealerRevealed && snap.dealerHand) {
       const qualify = snap.settlement?.dealerQualified ? '合格' : '不合格';

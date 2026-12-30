@@ -120,22 +120,41 @@ export const SHARED_COLLECT = {
   float: { x: 143, fromBottom: 172, fontSize: 38, color: '#ffe082', stroke: '#1c0a0c', strokeWidth: 8, h: 44, padX: 16, rise: 16, popMs: 200, fadeMs: 200 },
 } as const;
 
-/** 中 JP 的小煙火（決策者 2026-12-30 16:43）：畫在桌布上、牌與籌碼底下，JP 金額彈出時開始。 */
-export const SHARED_FIREWORKS = {
-  /** 全長，放完才開始收回籌碼（毫秒）。 */
-  ms: 1800,
-  /** 每一朵幾顆火花；全部朵數乘起來不超過 150。 */
-  perBurst: 24,
-  /** 第一朵在 JP 注區，之後各朵的位置是舞台寬高的比例，at 是第幾毫秒綻放。 */
-  bursts: [
-    { at: 180, x: 0.84, y: 0.76 },
-    { at: 360, x: 0.16, y: 0.72 },
-    { at: 540, x: 0.66, y: 0.87 },
-    { at: 720, x: 0.5, y: 0.05 },
-    { at: 1000, x: 0.86, y: 0.62 },
-  ],
-  colors: [0xffe082, 0xff8a65, 0x8fdcff, 0xf48fb1, 0xfff8e1],
-  spark: { size: 28, lifeMs: 800, speedMin: 90, speedMax: 320, gravity: 170, alpha: 0.95, endScale: 0.3 },
+/**
+ * JP 中獎的慶祝面板（決策者 2026-12-30 17:36）：收回籌碼後彈出，煙火、光芒、彩帶一直循環到按「確認」。
+ * 面板中心在舞台高度的 centerY，其他 y 都是離面板中心的距離。
+ */
+export const SHARED_JP_CELEBRATION = {
+  centerY: 0.45,
+  depth: 30,
+  /** 蓋住整個桌面，也吃掉所有點擊。 */
+  dim: { color: 0x1a0306, alpha: 0.74 },
+  panel: { w: 600, h: 520, radius: 36, top: '#c4182a', bottom: '#5e0815', border: '#ffd76a', borderW: 8, inner: '#b8862b', innerGap: 14, glow: 44, popMs: 380, popFrom: 0.5 },
+  title: { text: 'JP 中獎', y: -172, fontSize: 76, top: '#fffbe0', bottom: '#ffb91f', stroke: '#4a0610', strokeW: 10, star: '★', starX: 226, starSize: 44 },
+  hand: { y: -84, fontSize: 38, color: '#fff4d6' },
+  /** 金額從 0 跳到實際賠付，跳完放大彈一下。 */
+  amount: { y: 26, fontSize: 96, maxW: 520, top: '#fffbe0', bottom: '#ffc72e', stroke: '#4a0610', strokeW: 12, countMs: 1400, popScale: 1.22, popMs: 180 },
+  button: { text: '確認', y: 172, w: 300, h: 92, radius: 46, top: '#fff0a8', bottom: '#f0a500', border: '#fffbe0', borderW: 4, fontSize: 40, color: '#7a0c18', pulse: 1.05, pulseMs: 620 },
+  /** 面板背後旋轉的光芒。 */
+  rays: { radius: 620, count: 14, color: '255,214,102', alpha: 0.5, turnMs: 24000 },
+  /** 每 everyMs 開一朵，照 spots 輪流；x、y 為舞台寬高的比例，都在面板外圍。 */
+  fireworks: {
+    everyMs: 260,
+    perBurst: 24,
+    maxAlive: 100,
+    spots: [
+      { x: 0.2, y: 0.16 },
+      { x: 0.82, y: 0.72 },
+      { x: 0.8, y: 0.13 },
+      { x: 0.18, y: 0.74 },
+      { x: 0.5, y: 0.09 },
+      { x: 0.5, y: 0.83 },
+    ],
+    colors: [0xffe082, 0xff8a65, 0x8fdcff, 0xf48fb1, 0xfff8e1],
+    spark: { size: 28, lifeMs: 900, speedMin: 90, speedMax: 340, gravity: 170, alpha: 0.95, endScale: 0.3 },
+  },
+  /** 彩帶從上緣飄下來；與煙火合計最多 150 顆。 */
+  confetti: { everyMs: 95, maxAlive: 50, w: 12, h: 20, lifeMs: 4600, speedMin: 260, speedMax: 420, drift: 60, spin: 260, colors: [0xffd54f, 0xff5252, 0xfff8e1, 0xffab40, 0xf48fb1] },
 } as const;
 
 /** 一排 count 顆按鈕的中心 x。 */
