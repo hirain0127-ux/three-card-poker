@@ -63,7 +63,7 @@ import {
   drawPlaySpot,
 } from '../ui/betSpots';
 import { JP_SENSOR_RADIUS, LAYOUT } from '../ui/tableLayout';
-import { feltActions, GESTURE_WORDS, onBlankFelt, type TableAction } from '../ui/feltGestures';
+import { chipTrayShown, feltActions, GESTURE_WORDS, onBlankFelt, type TableAction } from '../ui/feltGestures';
 import { showGestureWord, TableGestures } from '../ui/tableGestures';
 import { HUD_BAR, TapCatcher } from '../ui/tapCatcher';
 import { addButton, addCasinoLabel, addLabel, ensureButtonTextures, type ButtonHandle } from '../ui/widgets';
@@ -541,7 +541,8 @@ export class GameScene extends Phaser.Scene {
     const onCard = [this.dealerCardsLayer, this.playerCardsLayer, this.communityLayer].some(
       (layer) => layer.visible && (layer.list as Phaser.GameObjects.Container[]).some((card) => card.getBounds().contains(x, y)),
     );
-    const blank = clear && !pointer.rightButtonDown() && !onCard && onBlankFelt(LAYOUT, GAME_HEIGHT, x, y);
+    const trayShown = chipTrayShown(this.session.snapshot().phase);
+    const blank = clear && !pointer.rightButtonDown() && !onCard && onBlankFelt(LAYOUT, GAME_HEIGHT, x, y, trayShown);
     const ready = (button: FooterButton): boolean =>
       this.swapGuard.accepts(button, at) && (button !== 'rebet' || this.canRebet);
     this.gestures.down(pointer.id, x, y, at, blank ? feltActions(ready) : null);
@@ -849,7 +850,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.renderBets(snap, summary, popIn);
-    this.chipLayer.setVisible(betting);
+    this.chipLayer.setVisible(chipTrayShown(snap.phase));
 
     if (!holdingDeal && this.lastPhase === 'betting' && !betting) {
       this.animateDeal();

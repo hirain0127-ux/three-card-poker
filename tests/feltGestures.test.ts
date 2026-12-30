@@ -4,13 +4,14 @@ import { ThreeCardPokerSession } from '../src/game/session';
 import { resetJackpot } from '../src/jackpot/sharedJackpot';
 import { ButtonSwapGuard } from '../src/ui/buttonSwapGuard';
 import { footerButtons, type FooterButton } from '../src/ui/footerButtons';
-import { SHARED_GESTURE } from '../src/ui/sharedLayout';
+import { SHARED_FOOTER, SHARED_GESTURE } from '../src/ui/sharedLayout';
 import { TableGestures } from '../src/ui/tableGestures';
 import { tableLayout } from '../src/ui/tableLayout';
+import sceneSource from '../src/scenes/GameScene.ts?raw';
 import { stackedDeck } from './helpers';
 
 vi.mock('phaser', () => ({ default: {} }));
-const { feltActions, onBlankFelt } = await import('../src/ui/feltGestures');
+const { chipTrayShown, feltActions, onBlankFelt } = await import('../src/ui/feltGestures');
 type TableAction = import('../src/ui/feltGestures').TableAction;
 
 const H = 1558;
@@ -32,7 +33,7 @@ function table(bankroll = 10_000) {
   };
   const down = (at: number, x = 60, y = 1000) => {
     const ready = (button: FooterButton) => guard.accepts(button, at) && (button !== 'rebet' || session.snapshot().lastBets !== null);
-    gestures.down(1, x, y, at, !animating && onBlankFelt(tableLayout(H), H, x, y) ? feltActions(ready) : null);
+    gestures.down(1, x, y, at, !animating && onBlankFelt(tableLayout(H), H, x, y, chipTrayShown(session.snapshot().phase)) ? feltActions(ready) : null);
   };
   const up = (at: number, x: number, y: number) => {
     const action = gestures.up(1, x, y, at);
@@ -113,15 +114,20 @@ describe('folding with a swipe up', () => {
 describe('where a gesture may start', () => {
   it.each([1280, 1558])('leaves out every button, spot and chip at height %i', (height) => {
     const l = tableLayout(height);
-    const blank = (x: number, y: number) => onBlankFelt(l, height, x, y);
+    const blank = (x: number, y: number, trayShown = true) => onBlankFelt(l, height, x, y, trayShown);
     const { spotMargin } = SHARED_GESTURE;
     const busy: Array<[string, number, number]> = [
       ['咪牌', 378, 36], ['重置', 656, 36], ['Pair Plus', l.pair.x, l.pair.y], ['6 Card', l.sixCard.x, l.sixCard.y], ['JP', 360, l.jpY],
       ['Ante', 360, l.anteY], ['Play', 360, l.play.y], ['Play 角落', 360 + l.play.box / 2, l.play.y + l.play.box / 2],
-      ['Pair Plus 外圈', l.pair.x - l.radius - spotMargin, l.pair.y], ['籌碼 100', 638, height - 396], ['籌碼間隙', 638, height - 338],
-      ['籌碼框', 143, height - 120], ['開始', 360, height - 60],
+      ['Pair Plus 外圈', l.pair.x - l.radius - spotMargin, l.pair.y], ['籌碼框', 143, height - 120], ['開始', 360, height - 60],
     ];
-    expect(busy.filter(([, x, y]) => blank(x, y))).toEqual([]);
+    expect(busy.filter(([, x, y]) => blank(x, y) || blank(x, y, false))).toEqual([]);
+    // 籌碼、兩顆之間與外圍 24：看得到時不算空白，收起後算
+    const { x, fromBottom, hitRadius } = SHARED_FOOTER.chips;
+    const reach = hitRadius + spotMargin;
+    const tray = [...fromBottom.map((up) => [x, height - up]), [x, height - 338], [x, height - 222], [x - reach, height - 280]] as Array<[number, number]>;
+    expect(tray.map((at) => [blank(...at), blank(...at, false)])).toEqual(tray.map(() => [false, true]));
+    expect(blank(x - reach - 1, height - 280)).toBe(true);
     // 注區左右兩側是空的
     expect([blank(60, l.play.y), blank(560, l.play.y - 40)]).toEqual([true, true]);
   });
@@ -228,5 +234,65 @@ describe('gestures while the winnings wait', () => {
     t.show('collectable', 0, true);
     t.swipe(1000);
     expect([t.done, t.reload()]).toEqual([[], 10_200]);
+  });
+});
+
+// 決策者 2026-12-31 01:18
+describe('the place of the chips once they are put away', () => {
+  const chip = { x: SHARED_FOOTER.chips.x, y: H - SHARED_FOOTER.chips.fromBottom[1] };
+
+  it('folds, collects and rebets there', () => {
+    const t = table();
+    t.deal();
+    t.swipe(1000, chip);
+    expect(t.done).toEqual([['fold', true]]);
+    t.session.nextRound();
+    t.deal();
+    t.session.playHand();
+    t.show('collectable', 3000);
+    t.swipe(4000, chip);
+    expect(t.done.at(-1)).toEqual(['rebet', true]);
+    expect(t.session.snapshot()).toMatchObject({ phase: 'betting', ante: 100 });
+  });
+
+  it('does nothing while jackpot chips, cards or payouts move, or before the cards have landed', () => {
+    const t = table();
+    t.deal();
+    // 收 JP、發牌、咪牌途中沒有按鈕
+    t.show(null, 1000);
+    t.swipe(2000, chip);
+    t.doubleTap(3000, chip.x, chip.y);
+    t.guard.deal();
+    t.show('decision', 4000);
+    t.swipe(5000, chip);
+    t.guard.dealt(6000);
+    t.swipe(6299, chip);
+    expect([t.done, t.session.snapshot().phase]).toEqual([[], 'decision']);
+    t.session.playHand();
+    t.show('collectable', 7000, true);
+    t.swipe(8000, chip);
+    t.doubleTap(9000, chip.x, chip.y);
+    expect([t.done, t.session.snapshot().phase]).toEqual([[], 'settled']);
+  });
+
+  it('never deals when chips are picked as soon as they are back', () => {
+    const t = table();
+    t.deal();
+    t.session.fold();
+    t.show('settled', 0);
+    t.swipe(1000, chip);
+    expect([t.done, t.session.snapshot().phase]).toEqual([[['rebet', true]], 'betting']);
+    for (const at of [1250, 1600, 2400]) {
+      t.doubleTap(at, chip.x, chip.y);
+      t.doubleTap(at + 200, chip.x, chip.y + 58);
+      t.swipe(at + 400, chip);
+    }
+    expect([t.done, t.session.snapshot().phase]).toEqual([[['rebet', true]], 'betting']);
+  });
+
+  it('shows the chips and guards their place by the same rule in the scene', () => {
+    expect((['betting', 'decision', 'settled'] as const).map(chipTrayShown)).toEqual([true, false, false]);
+    expect(sceneSource).toContain('this.chipLayer.setVisible(chipTrayShown(snap.phase));');
+    expect(sceneSource).toMatch(/trayShown = chipTrayShown\(this\.session\.snapshot\(\)\.phase\);\s+const blank = clear && [^;]*onBlankFelt\(LAYOUT, GAME_HEIGHT, x, y, trayShown\);/);
   });
 });
