@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { gameHeightFor } from '../src/config/game';
-import { SHARED_FOOTER, SHARED_SETTLE, buttonRow } from '../src/ui/sharedLayout';
+import { SHARED_BALANCE, SHARED_FOOTER, SHARED_SETTLE, buttonRow } from '../src/ui/sharedLayout';
 import { SETTLE_PANEL_H } from '../src/ui/settlement';
 import { tableLayout } from '../src/ui/tableLayout';
+
+vi.mock('phaser', () => ({ default: {} }));
+const { balanceRow } = await import('../src/ui/balance');
 
 describe('game height', () => {
   it('fills a portrait phone and keeps the design ratio on wide screens', () => {
@@ -47,6 +50,27 @@ describe('table layout', () => {
     expect(l.pair.x + l.radius).toBeLessThan(360 - l.radius);
   });
 
+  it.each([1200, 1226, 1280, 1385, 1440, 1558, 1600])('keeps the balance clear of everything around it at height %i', (height) => {
+    const l = tableLayout(height);
+    const { chips, buttons } = SHARED_FOOTER;
+    const b = SHARED_BALANCE;
+    const top = height - b.fromBottom - b.h / 2 - b.strokeWidth / 2;
+    const bottom = height - b.fromBottom + b.h / 2 + b.strokeWidth / 2;
+    const right = b.x + b.w / 2 + b.strokeWidth / 2;
+    expect(b.x - b.w / 2).toBeGreaterThan(18);
+    expect(bottom).toBeLessThan(height - buttons.fromBottom - buttons.h / 2);
+    expect(right).toBeLessThan(chips.x - chips.hitRadius);
+    // 注區：Play 框最靠近，其餘都在它上面
+    expect(right).toBeLessThan(360 - l.play.box / 2);
+    expect(l.pair.y + l.radius).toBeLessThan(top);
+    expect(l.playerBottom).toBeLessThan(top);
+    expect(l.jpCards.y + (l.cardHeight * l.jpCards.scale) / 2).toBeLessThan(top);
+    expect(l.settleY + (SETTLE_PANEL_H / 2) * 1.04).toBeLessThan(top);
+    expect(l.prints.anteBonusY + 40).toBeLessThan(top);
+    // 咪牌的「全部打開」中心 530、寬 220
+    expect(right).toBeLessThan(530 - 110);
+  });
+
   it('shows larger cards than before on common phones', () => {
     expect(tableLayout(1226).cardHeight).toBeGreaterThan(190);
     expect(tableLayout(1558).cardHeight).toBeGreaterThan(300);
@@ -75,6 +99,25 @@ describe('settlement panel shared with the other table', () => {
     expect(verdictY - verdictHalf).toBeGreaterThan(0);
     expect(verdictY + verdictHalf).toBeLessThan(captionY - caption.fontSize / 2);
     expect(captionY + caption.fontSize / 2).toBeLessThan(SETTLE_PANEL_H);
+  });
+});
+
+describe('balance shared with the other table', () => {
+  // 兩個遊戲的測試都寫死同一組數字，只改一邊就會紅
+  it('uses the agreed place, size and colours', () => {
+    expect(SHARED_BALANCE).toEqual({
+      x: 143, fromBottom: 120, w: 214, h: 44, radius: 12, fill: 0x07211a, fillAlpha: 0.95, stroke: 0xd4b15a,
+      strokeWidth: 2, label: '剩餘籌碼', labelSize: 20, amountSize: 36, gap: 8, color: '#ffe082', maxTextW: 198,
+    });
+  });
+
+  it.each([[80, 90], [80, 137], [80, 260]])('centres label %i and amount %i inside the frame', (label, amount) => {
+    const row = balanceRow(label, amount);
+    const left = row.labelX - (label / 2) * row.scale;
+    const right = row.amountX + (amount / 2) * row.scale;
+    expect(left).toBeCloseTo(-right);
+    expect(right - left).toBeLessThanOrEqual(SHARED_BALANCE.maxTextW + 1e-9);
+    expect(row.amountX - (amount / 2) * row.scale - (row.labelX + (label / 2) * row.scale)).toBeCloseTo(SHARED_BALANCE.gap * row.scale);
   });
 });
 

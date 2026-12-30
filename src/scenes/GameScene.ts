@@ -38,6 +38,7 @@ import { breakdownAmount, chipTextureKey, ensureChipTextures } from '../ui/chips
 import { signedAmount } from '../ui/format';
 import { addArcPrint, addFeltPrint } from '../ui/feltPrint';
 import { preloadHands } from '../ui/hands';
+import { addBalance, type BalanceView } from '../ui/balance';
 import { fitCamera } from '../ui/hiDpi';
 import { RevealView } from '../ui/revealView';
 import { jackpotShow } from '../ui/jackpotShow';
@@ -74,7 +75,7 @@ export class GameScene extends Phaser.Scene {
   private session!: ThreeCardPokerSession;
   private unsubscribeJackpot: (() => void) | null = null;
   private poolText!: Phaser.GameObjects.Text;
-  private bankrollText!: Phaser.GameObjects.Text;
+  private balance!: BalanceView;
   private messageText!: Phaser.GameObjects.Text;
   private dealerCardsLayer!: Phaser.GameObjects.Container;
   private playerCardsLayer!: Phaser.GameObjects.Container;
@@ -270,7 +271,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildHud(): void {
-    this.bankrollText = addLabel(this, 30, 36, '', 27, '#f7f1de', 0);
+    this.balance = addBalance(this, GAME_HEIGHT);
     this.poolText = addLabel(this, 690, 76, '', 22, '#ffe08a', 1);
     this.messageText = addLabel(this, 30, 76, '', 18, '#f7f1de', 0);
     addButton(this, 484, 36, 82, 44, '賠率', () => this.payoutOverlay.setVisible(true), 'hud');
@@ -616,7 +617,7 @@ export class GameScene extends Phaser.Scene {
     this.poolText.setText(`共用彩池 JP  ${formatAmount(poolAmount)}`);
     // 莊家還沒開完牌，先不讓籌碼數字透露輸贏
     const unseen = snap.phase === 'settled' && !this.dealerRevealed ? (snap.settlement?.mainReturned ?? 0) : 0;
-    this.bankrollText.setText(`籌碼 ${formatAmount(snap.bankroll - unseen)}`);
+    this.balance.setAmount(snap.bankroll - unseen);
     this.messageText.setText(
       this.jpAccepting
         ? '莊家收走 JP 籌碼'

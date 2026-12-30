@@ -50,6 +50,29 @@ export const SHARED_SETTLE = {
   settleMs: 320,
 } as const;
 
+/**
+ * 左下的「剩餘籌碼 9,600」：任何階段都在同一個位置。
+ * 標題加數字寬度超過 maxTextW 就一起等比縮小，底框不變寬。
+ */
+export const SHARED_BALANCE = {
+  x: 143,
+  fromBottom: 120,
+  w: 214,
+  h: 44,
+  radius: 12,
+  fill: 0x07211a,
+  fillAlpha: 0.95,
+  stroke: 0xd4b15a,
+  strokeWidth: 2,
+  label: '剩餘籌碼',
+  labelSize: 20,
+  amountSize: 36,
+  /** 標題與數字的間距。 */
+  gap: 8,
+  color: '#ffe082',
+  maxTextW: 198,
+} as const;
+
 /** 一排 count 顆按鈕的中心 x。 */
 export function buttonRow(count: number): number[] {
   const { w, gap } = SHARED_FOOTER.buttons;

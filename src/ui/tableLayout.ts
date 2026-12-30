@@ -1,6 +1,6 @@
 import { GAME_HEIGHT } from '../config/game';
 import { SETTLE_PANEL_H } from './settlement';
-import { SHARED_FOOTER, SHARED_SETTLE } from './sharedLayout';
+import { SHARED_BALANCE, SHARED_FOOTER, SHARED_SETTLE } from './sharedLayout';
 
 const CARD_ASPECT = 2.5 / 3.5;
 /** 三張牌剛好排滿桌面寬度時的高度。 */
@@ -36,10 +36,10 @@ export function tableLayout(height: number) {
   const rowWidth = cardWidth * 3 + cardGap * 2;
   const jpCards = { x: 98, y: betsTop + 80, labelY: betsTop + 14, scale: 76 / cardWidth };
   const jpBottom = jpCards.y + (cardHeight * jpCards.scale) / 2;
-  const { chips, buttons } = SHARED_FOOTER;
+  const { chips } = SHARED_FOOTER;
   const chipsTop = height - chips.fromBottom[0] - chips.glow.radius;
-  /** 左側兩段賠率放在 JP 牌與按鈕之間的正中間。 */
-  const leftPrints = (jpBottom + height - buttons.fromBottom - buttons.h / 2) / 2;
+  /** 左側兩段賠率放在 JP 牌與剩餘籌碼之間的正中間。 */
+  const leftPrints = (jpBottom + height - SHARED_BALANCE.fromBottom - SHARED_BALANCE.h / 2) / 2;
   const pairScale = Math.min(1, (chipsTop - betsTop) / 150);
 
   return {
