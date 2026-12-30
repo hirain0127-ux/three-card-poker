@@ -40,7 +40,7 @@ import { addArcPrint, addFeltPrint } from '../ui/feltPrint';
 import { preloadHands } from '../ui/hands';
 import { addBalance, type BalanceView } from '../ui/balance';
 import { BetPressInput } from '../ui/betPressInput';
-import { fitCamera } from '../ui/hiDpi';
+import { RENDER_SCALE, fitCamera } from '../ui/hiDpi';
 import { RevealView } from '../ui/revealView';
 import { jackpotShow } from '../ui/jackpotShow';
 import { reducedMotion, showJpCelebration } from '../ui/jpCelebration';
@@ -52,7 +52,7 @@ import { ButtonSwapGuard } from '../ui/buttonSwapGuard';
 import { footerButtons, type FooterButton } from '../ui/footerButtons';
 import { SHARED_FOOTER, SHARED_JP_LAMP, SHARED_SETTLE } from '../ui/sharedLayout';
 import { SqueezeView } from '../ui/squeezeView';
-import { ensureTableTextures, jpLampRadii } from '../ui/tableArt';
+import { ensureTableTextures } from '../ui/tableArt';
 import {
   ANTE_SPOT,
   PAIR_SPOT,
@@ -336,16 +336,18 @@ export class GameScene extends Phaser.Scene {
       .image(360, JP_Y, 'jp-sensor-dark')
       .setDisplaySize(JP_SENSOR_RADIUS * 2, JP_SENSOR_RADIUS * 2);
     this.jpSensor.setInteractive({ useHandCursor: true });
-    const { lamp, glow } = jpLampRadii(JP_SENSOR_RADIUS);
-    this.jpGlow = this.add.image(360, JP_Y, 'jp-glow').setDisplaySize(glow * 2, glow * 2).setVisible(false);
-    this.jpLamp = this.add.image(360, JP_Y, 'jp-lamp').setDisplaySize(lamp * 2, lamp * 2).setVisible(false);
-    this.jpAmountText = addLabel(this, 360 + JP_SENSOR_RADIUS + 2, LAYOUT.amountY, '未押', 16, '#ffe08a', 0);
-    this.jpStack = new ChipStack(this, 360, JP_Y);
 
     const pairHit = drawCircleBetSpot(this, PAIR_SPOT.x, PAIR_SPOT.y, PAIR_SPOT.radius, 'Pair Plus');
     const sixCardHit = drawCircleBetSpot(this, SIX_CARD_SPOT.x, SIX_CARD_SPOT.y, SIX_CARD_SPOT.radius, '6 Card Bonus');
     const anteHit = drawAnteSpot(this);
     drawPlaySpot(this, () => this.onPlaySpot());
+    // 光暈蓋在桌面印刷與牌之上，籌碼與金額之下
+    const light = (key: string): Phaser.GameObjects.Image =>
+      this.add.image(360, JP_Y, key).setScale(1 / RENDER_SCALE).setVisible(false);
+    this.jpGlow = light('jp-glow');
+    this.jpLamp = light('jp-lamp');
+    this.jpAmountText = addLabel(this, 360 + JP_SENSOR_RADIUS + 2, LAYOUT.amountY, '未押', 16, '#ffe08a', 0);
+    this.jpStack = new ChipStack(this, 360, JP_Y);
     this.pairStack = new ChipStack(this, PAIR_SPOT.x, PAIR_SPOT.y);
     this.sixCardStack = new ChipStack(this, SIX_CARD_SPOT.x, SIX_CARD_SPOT.y);
     this.anteStack = new ChipStack(this, ANTE_SPOT.x, ANTE_SPOT.y);
@@ -807,7 +809,7 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** JP 感應燈亮或熄；亮著時光暈在圓盤裡慢慢脈動。 */
+  /** JP 感應燈亮或熄；亮著時光暈慢慢脈動。 */
   private lightJpLamp(lit: boolean): void {
     if (lit === this.jpLamp.visible) {
       return;
@@ -815,18 +817,10 @@ export class GameScene extends Phaser.Scene {
     this.jpLamp.setVisible(lit);
     this.jpGlow.setVisible(lit);
     this.tweens.killTweensOf(this.jpGlow);
-    const { glow, reach } = jpLampRadii(JP_SENSOR_RADIUS);
-    this.jpGlow.setDisplaySize(glow * 2, glow * 2);
-    if (lit && !reducedMotion()) {
-      this.tweens.add({
-        targets: this.jpGlow,
-        displayWidth: reach * 2,
-        displayHeight: reach * 2,
-        duration: SHARED_JP_LAMP.pulseMs,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-      });
+    this.jpGlow.setScale(1 / RENDER_SCALE);
+    if (lit) {
+      const { pulse, pulseMs, ease } = SHARED_JP_LAMP;
+      this.tweens.add({ targets: this.jpGlow, scale: pulse / RENDER_SCALE, duration: pulseMs, yoyo: true, repeat: -1, ease });
     }
   }
 

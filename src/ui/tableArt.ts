@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/game';
+import { RENDER_SCALE } from './hiDpi';
+import { drawJpLamp } from './jpLamp';
 import { SHARED_JP_LAMP } from './sharedLayout';
+import { JP_DISC_RADIUS } from './tableLayout';
 
 export function ensureTableTextures(scene: Phaser.Scene): void {
   if (!scene.textures.exists('table-felt')) {
@@ -13,45 +16,21 @@ export function ensureTableTextures(scene: Phaser.Scene): void {
   ensureJpSensorTextures(scene);
 }
 
-/** JP 感應器各部分的半徑，radius 是 JP 圓的半徑。脈動到最大時光也不會超出圓盤。 */
-export function jpLampRadii(radius: number): { disc: number; lamp: number; glow: number; reach: number } {
-  const { disc, lamp, reach, pulse } = SHARED_JP_LAMP;
-  return { disc: radius * disc, lamp: radius * lamp, glow: (radius * reach) / pulse, reach: radius * reach };
-}
-
 function ensureJpSensorTextures(scene: Phaser.Scene): void {
-  const add = (key: string, draw: (ctx: CanvasRenderingContext2D) => void): void => {
-    if (scene.textures.exists(key)) {
-      return;
-    }
-    const canvas = document.createElement('canvas');
-    canvas.width = 192;
-    canvas.height = 192;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      draw(ctx);
-    }
-    scene.textures.addCanvas(key, canvas);
-  };
-  add('jp-sensor-dark', drawJpSensor);
-  add('jp-lamp', (ctx) => {
-    drawDisc(ctx, 96, SHARED_JP_LAMP.lampStops);
-    ctx.fillStyle = 'rgba(255, 235, 225, 0.5)';
-    ctx.beginPath();
-    ctx.ellipse(96 * 0.72, 96 * 0.5, 96 * 0.3, 96 * 0.14, -0.5, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  add('jp-glow', (ctx) => drawDisc(ctx, 96, SHARED_JP_LAMP.glowStops));
-}
-
-/** 填滿整張貼圖的圓，顏色由圓心往外漸變。 */
-function drawDisc(ctx: CanvasRenderingContext2D, r: number, stops: ReadonlyArray<readonly [number, string]>): void {
-  const fill = ctx.createRadialGradient(r, r, 0, r, r, r);
-  stops.forEach(([at, color]) => fill.addColorStop(at, color));
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.arc(r, r, r, 0, Math.PI * 2);
-  ctx.fill();
+  if (scene.textures.exists('jp-sensor-dark')) {
+    return;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 192;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    drawJpSensor(ctx);
+  }
+  scene.textures.addCanvas('jp-sensor-dark', canvas);
+  const { lamp, glow } = drawJpLamp(JP_DISC_RADIUS - SHARED_JP_LAMP.inset, RENDER_SCALE);
+  scene.textures.addCanvas('jp-lamp', lamp);
+  scene.textures.addCanvas('jp-glow', glow);
 }
 
 /** 沒亮的感應器。 */

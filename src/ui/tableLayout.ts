@@ -83,3 +83,5 @@ export const SPOT_INNER_DIAMETER = LAYOUT.radius * 2;
 export const SPOT_CHIP_SIZE = Math.round(SPOT_INNER_DIAMETER * 0.89);
 /** JP 紅色圓盤半徑，內徑與其他注區相同。 */
 export const JP_SENSOR_RADIUS = LAYOUT.radius;
+/** 圓盤實際看得到的半徑，貼圖外圍留了 1/8 給影子。燈與光暈以這個為準，跟另一款的 JP 圓相同。 */
+export const JP_DISC_RADIUS = JP_SENSOR_RADIUS * 0.875;
