@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('phaser', () => ({ default: { Geom: { Rectangle: class { constructor(readonly x: number, readonly y: number, readonly w: number, readonly h: number) {} } } } }));
+const { RENDER_SCALE } = await import('../src/ui/hiDpi');
 const { HUD_BAR, TapCatcher } = await import('../src/ui/tapCatcher');
 
 function stage() {
@@ -11,11 +12,17 @@ function stage() {
     disableInteractive: () => { zone.on = false; return catcher; },
     on: (_name: string, press: typeof zone.press) => { zone.press = press; return catcher; },
   };
-  const scene = { add: { zone: (x: number, y: number, w: number, h: number) => Object.assign(zone, { x, y, w, h }) && catcher } };
+  const listeners = new Map<string, (pointer: object) => void>();
+  const input = { on: (name: string, run: (pointer: object) => void) => listeners.set(name, run) };
+  const scene = { input, add: { zone: (x: number, y: number, w: number, h: number) => Object.assign(zone, { x, y, w, h }) && catcher } };
   const event = { stopPropagation: vi.fn() };
   const onTap = vi.fn();
   const taps = new TapCatcher(scene as never, 1558, (x, y) => x < 300 && y > 1460, onTap);
-  return { taps, onTap, zone, event, tap: () => zone.press({}, 0, 0, event) };
+  const at = (y: number, more: object = {}) => ({ id: 1, x: 100 * RENDER_SCALE, y: y * RENDER_SCALE, downTime: 5, ...more });
+  const press = () => zone.press(at(700), 0, 0, event);
+  const release = (y = 700, more: object = {}) => listeners.get('pointerup')!(at(y, more));
+  const tap = () => { press(); release(); };
+  return { taps, onTap, zone, event, tap, press, release, move: (y: number) => listeners.get('pointermove')!(at(y)) };
 }
 
 describe('tap to skip', () => {
@@ -29,6 +36,30 @@ describe('tap to skip', () => {
     expect(onTap).toHaveBeenCalledTimes(1);
     taps.setActive(false);
     expect(zone.on).toBe(false);
+  });
+
+  // 決策者 2026-12-30 20:45：放開才算，滑動不能被當成跳過或收回
+  it('counts only a press that is let go without moving', () => {
+    const { press, release, move, onTap, taps } = stage();
+    taps.setActive(true);
+    press();
+    expect(onTap).not.toHaveBeenCalled();
+    release(500);
+    press();
+    // 滑出去再滑回來也是滑動
+    move(600);
+    release();
+    press();
+    release(700, { wasCanceled: true });
+    release();
+    // 換了階段，前一階段按下的不算
+    press();
+    taps.reset();
+    release();
+    expect(onTap).not.toHaveBeenCalled();
+    press();
+    release(720);
+    expect(onTap.mock.calls).toEqual([[5]]);
   });
 
   it('leaves the next round and rebet buttons free', () => {

@@ -3,7 +3,7 @@ import { ThreeCardPokerSession, type SessionSnapshot } from '../src/game/session
 import { resetJackpot } from '../src/jackpot/sharedJackpot';
 import { createRng } from '../src/rules/rng';
 import { settlementSummary, type SettledSpot } from '../src/ui/settlement';
-import { SHARED_BALANCE, SHARED_COLLECT, SHARED_FOOTER, SHARED_PAYOUT, SHARED_SETTLE } from '../src/ui/sharedLayout';
+import { SHARED_BALANCE, SHARED_COLLECT, SHARED_FOOTER, SHARED_GESTURE, SHARED_PAYOUT, SHARED_SETTLE } from '../src/ui/sharedLayout';
 import { LAYOUT, tableLayout } from '../src/ui/tableLayout';
 import { stackedDeck } from './helpers';
 
@@ -346,10 +346,10 @@ describe('payout view', () => {
   };
   /** 一路點桌面到收完：跳過賠付、開始收、直接收完。 */
   const tapToEnd = (view: InstanceType<typeof PayoutView>) => {
-    view.tap();
+    view.tap(-1000);
     for (let taps = 0; view.collectable; taps += 1) {
       expect(taps).toBeLessThan(2);
-      view.tap();
+      view.tap(taps * 1000);
     }
   };
   const dealer = dealerSpot(LAYOUT);
@@ -537,7 +537,7 @@ describe('payout view', () => {
     it('goes straight to the end on a tap after confirming, without a second panel', () => {
       const { view, confirm, celebrate, snap, root } = start();
       confirm();
-      view.tap();
+      view.tap(0);
       expect([view.collectable, view.collecting, view.banked]).toEqual([true, false, 0]);
       tapToEnd(view);
       expect([view.collecting, view.banked, celebrate.mock.calls.length]).toEqual([true, returnedAmount(snap), 1]);
@@ -722,7 +722,7 @@ describe('payout view', () => {
     it('stops at the paid table, and collects on the next tap', () => {
       const snap = winner();
       const { view, timers, busy, hooks, nodes, chips } = start(snap);
-      view.tap();
+      view.tap(0);
       const places = payoutPlaces(LAYOUT, false);
       const amounts = () => nodes().filter(({ kind }) => kind === 'text').map(({ value, alpha }) => [value, alpha]);
       expect(chips().map(({ x, y }) => ({ x, y }))).toEqual([places.ante.chip, places.play.chip]);
@@ -731,8 +731,19 @@ describe('payout view', () => {
       // 沒有計時器會自己開始收
       expect(timers.every(({ removed }) => removed)).toBe(true);
       expect(hooks.onCollect).not.toHaveBeenCalled();
-      view.tap();
+      view.tap(0);
       expect([view.collectable, view.collecting, hooks.onCollect.mock.calls.length]).toEqual([true, true, 1]);
+    });
+
+    // 決策者 2026-12-30 20:48：雙擊只收回，第二下不能把剛開始的收回快轉掉
+    it('ignores the second tap of a double tap that started the collection', () => {
+      const { view, timers } = start(winner());
+      timers[0]!.run();
+      view.tap(1000);
+      view.tap(1000 + SHARED_GESTURE.doubleTap.ms);
+      expect([view.collecting, view.collectable]).toEqual([true, true]);
+      view.tap(1001 + SHARED_GESTURE.doubleTap.ms);
+      expect(view.collectable).toBe(false);
     });
 
     it.each(['button', 'table'])('goes straight to the end on the %s while collecting', (from) => {
@@ -741,7 +752,7 @@ describe('payout view', () => {
       expect(busy).toEqual([true]);
       payThenCollect(view, timers);
       if (from === 'button') view.collectChips();
-      else view.tap();
+      else view.tap(0);
       expect(view.collectable).toBe(false);
       expect(busy.at(-1)).toBe(false);
       expect([view.collecting, view.banked]).toEqual([true, returnedAmount(snap)]);
@@ -759,7 +770,7 @@ describe('payout view', () => {
     it('stops at the paid table while the jackpot is still to come', () => {
       const session = round('2h 5h 9h Qs 8d 3c Jh Kh', { ante: true, jackpot: true });
       const { view, hooks, chips } = start(session.snapshot());
-      view.tap();
+      view.tap(0);
       expect(view.collectable).toBe(false);
       const places = payoutPlaces(LAYOUT, true);
       expect(chips().map(({ x, y }) => ({ x, y }))).toEqual([places.ante.chip, places.play.chip]);
@@ -775,7 +786,7 @@ describe('payout view', () => {
 
     it('has nothing to collect when everything lost', () => {
       const { view, busy, hooks, chips } = start(round('Kh 9d 5c Ah Ad 7c', { ante: true }).snapshot());
-      view.tap();
+      view.tap(0);
       expect(view.collectable).toBe(false);
       expect([chips().length, view.collecting, view.banked, busy.at(-1)]).toEqual([0, false, 0, false]);
       expect(hooks.onCollect).not.toHaveBeenCalled();
@@ -841,7 +852,7 @@ describe('payout view', () => {
       const { timers, view, written, fading } = start(round('2h 5h 9h Qs 8d 3c Jh Kh', { ante: true, jackpot: true }).snapshot());
       timers[0]!.run();
       expect(fading()).toHaveLength(0);
-      view.tap();
+      view.tap(0);
       expect(written().every(({ alpha }) => alpha === 1)).toBe(true);
     });
   });

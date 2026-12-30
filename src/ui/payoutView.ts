@@ -18,7 +18,7 @@ import {
   type PayoutPlace,
 } from './payout';
 import type { SettledSpot, SettlementSummary } from './settlement';
-import { SHARED_BALANCE, SHARED_COLLECT, SHARED_PAYOUT, SHARED_SETTLE } from './sharedLayout';
+import { SHARED_BALANCE, SHARED_COLLECT, SHARED_GESTURE, SHARED_PAYOUT, SHARED_SETTLE } from './sharedLayout';
 import { LAYOUT, SPOT_CHIP_SIZE } from './tableLayout';
 import { SERIF_FONT } from './widgets';
 
@@ -67,7 +67,9 @@ export class PayoutView {
   private nextStep?: Phaser.Time.TimerEvent;
   private readonly shown = new Set<SettledSpot>();
   /** 賠付完停住，等玩家收回。 */
-  private waiting = false;
+  waiting = false;
+  /** 點桌面開始收的那一下是什麼時候按的。 */
+  private tappedAt = -Infinity;
   /** 籌碼正飛進籌碼框。 */
   private gathering = false;
   /** 這局的籌碼收完了。 */
@@ -170,11 +172,12 @@ export class PayoutView {
     this.collect(this.returned);
   }
 
-  /** 點桌面：等待收回時開始收，其他時候跳過動畫。 */
-  tap(): void {
+  /** 點桌面：等待收回時開始收，其他時候跳過動畫。雙擊的第二下不理，免得剛開始收就被快轉。 */
+  tap(pressedAt: number): void {
     if (this.waiting) {
+      this.tappedAt = pressedAt;
       this.collectChips();
-    } else {
+    } else if (!this.gathering || pressedAt - this.tappedAt > SHARED_GESTURE.doubleTap.ms) {
       this.skip();
     }
   }
@@ -221,6 +224,7 @@ export class PayoutView {
     this.waiting = false;
     this.gathering = false;
     this.collected = false;
+    this.tappedAt = -Infinity;
     this.banked = 0;
     this.returned = null;
     this.endings.length = 0;

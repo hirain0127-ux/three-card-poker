@@ -179,3 +179,23 @@ export const SHARED_JP_LAMP = {
   pulseMs: 700,
   ease: 'Sine.InOut',
 } as const;
+
+/**
+ * 牌桌空白處的手勢（決策者 2026-12-30 20:44、20:45、20:48）：下注時雙擊＝開始、往上滑＝重複下注；
+ * 決定時往上滑＝棄牌，德州翻牌前、翻牌改成雙擊＝過牌；等待收回時往上滑＝收回並重複下注。
+ * 距離都是舞台單位（寬 720）；直式手機上 2 單位約等於 1px。
+ */
+export const SHARED_GESTURE = {
+  /** 兩下按下的時間最多隔多久、最多離多遠；一下按住超過 ms 也不算。 */
+  doubleTap: { ms: 350, radius: 60 },
+  /** 往上至少滑多遠、直向至少是橫向的幾倍、從按下到放開最多多久；放開時才判定。 */
+  swipeUp: { minUp: 120, steep: 2, maxMs: 700 },
+  /** 手指離按下的點超過這個距離就是滑動，不算點擊。 */
+  moveTolerance: 24,
+  /** 押注區外多留這一圈也不算空白處，免得想點押注區卻點歪。 */
+  spotMargin: 24,
+  /** 成功時牌桌中間的字，y 是舞台高度的比例：停一下再淡出。減少動態效果時同樣時間後直接消失。 */
+  word: { x: 360, y: 0.41, fontSize: 88, color: '#ffe082', stroke: '#1c0a0c', strokeWidth: 12, depth: 60, holdMs: 400, fadeMs: 300 },
+  /** 手指放開的位置擴散的一圈；減少動態效果時沒有。 */
+  ripple: { from: 14, to: 56, width: 5, color: 0xffe082, ms: 350 },
+} as const;

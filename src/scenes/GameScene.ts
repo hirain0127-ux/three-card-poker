@@ -63,6 +63,8 @@ import {
   drawPlaySpot,
 } from '../ui/betSpots';
 import { JP_SENSOR_RADIUS, LAYOUT } from '../ui/tableLayout';
+import { feltActions, GESTURE_WORDS, onBlankFelt, type TableAction } from '../ui/feltGestures';
+import { showGestureWord, TableGestures } from '../ui/tableGestures';
 import { HUD_BAR, TapCatcher } from '../ui/tapCatcher';
 import { addButton, addCasinoLabel, addLabel, ensureButtonTextures, type ButtonHandle } from '../ui/widgets';
 
@@ -138,6 +140,9 @@ export class GameScene extends Phaser.Scene {
   private nextButton!: ButtonHandle;
   private collectButton!: ButtonHandle;
   private readonly swapGuard = new ButtonSwapGuard<FooterButton>();
+  private readonly gestures = new TableGestures<TableAction>();
+  /** 有上一局的注可以重複。 */
+  private canRebet = false;
   /** 發牌計時，最後一張落定才結束。 */
   private dealTimer?: Phaser.Tweens.Tween;
   private payoutOverlay!: Phaser.GameObjects.Container;
@@ -194,6 +199,7 @@ export class GameScene extends Phaser.Scene {
     this.buildBets();
     this.buildChips();
     this.buildActions();
+    this.buildGestures();
     this.buildPayoutOverlay();
     this.buildInspectOverlay();
     this.squeeze = new SqueezeView(this, {
@@ -372,7 +378,9 @@ export class GameScene extends Phaser.Scene {
       this,
       GAME_HEIGHT,
       (x, y) => this.onSettledButton(x, y),
-      () => this.payouts.tap(),
+      (pressedAt) => this.payouts.tap(pressedAt),
+      // 蓋住時只有等待收回可以上滑，動畫途中不行
+      (pointer) => this.pressFelt(pointer, this.payouts.waiting),
     );
     this.payouts = new PayoutView(this, GAME_HEIGHT, {
       ante: this.anteStack.view,
@@ -381,7 +389,10 @@ export class GameScene extends Phaser.Scene {
       sixCard: this.sixCardStack.view,
     }, {
       onCollect: () => this.refresh(),
-      onStage: () => this.refresh(),
+      onStage: () => {
+        tableTap.reset();
+        this.refresh();
+      },
       onBanked: () => this.showBalance(),
       onBusy: (busy) => tableTap.setActive(busy),
       betLabels: {
@@ -482,12 +493,58 @@ export class GameScene extends Phaser.Scene {
         this.swapGuard.accepts(name, pressedAt),
       );
     this.clearButton = button('clear', '清除', () => this.act(() => this.session.clearBets()));
-    this.startButton = button('start', '開始', () => this.onStart());
-    this.rebetButton = button('rebet', '重複下注', () => this.act(() => this.session.rebet()));
-    this.foldButton = button('fold', '棄牌', () => this.act(() => this.session.fold()));
+    this.startButton = button('start', '開始', () => this.perform('start'));
+    this.rebetButton = button('rebet', '重複下注', () => this.perform('rebet'));
+    this.foldButton = button('fold', '棄牌', () => this.perform('fold'));
     this.playButton = button('play', '跟注 Play', () => this.act(() => this.session.playHand()));
     this.nextButton = button('next', '下一局', () => this.act(() => this.session.nextRound()));
     this.collectButton = button('collect', SHARED_COLLECT.buttonText, () => this.payouts.collectChips());
+  }
+
+  /** 按鈕與牌桌手勢共用。回傳有沒有做成；沒做成時提示已經寫在桌上。還沒收回就重複下注，等於先收回。 */
+  private perform(action: TableAction): boolean {
+    switch (action) {
+      case 'fold':
+        return this.act(() => this.session.fold());
+      case 'rebet':
+        return this.act(() => this.session.rebet());
+      case 'start':
+        return this.onStart();
+    }
+  }
+
+  /** 牌桌空白處往上滑、雙擊（決策者 2026-12-30 20:45、20:48）。放開時才判定。 */
+  private buildGestures(): void {
+    const cancel = (): void => this.gestures.reset();
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) =>
+      this.pressFelt(pointer, over.length === 0),
+    );
+    this.input.on('pointermove', ({ id, x, y }: Phaser.Input.Pointer) => this.gestures.move(id, x / RENDER_SCALE, y / RENDER_SCALE));
+    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      if (pointer.wasCanceled) {
+        cancel();
+        return;
+      }
+      const at = { x: pointer.x / RENDER_SCALE, y: pointer.y / RENDER_SCALE };
+      const action = this.gestures.up(pointer.id, at.x, at.y, pointer.upTime);
+      if (action && this.perform(action)) {
+        showGestureWord(this, GESTURE_WORDS[action], at, GAME_HEIGHT, reducedMotion());
+      }
+    });
+    this.input.on('pointerupoutside', cancel);
+    this.input.on('gameout', cancel);
+  }
+
+  /** 跟按鈕用同一套防連點，看的也是手指按下的那一刻。clear：沒有按到別的東西。 */
+  private pressFelt(pointer: Phaser.Input.Pointer, clear: boolean): void {
+    const [x, y, at] = [pointer.x / RENDER_SCALE, pointer.y / RENDER_SCALE, pointer.downTime];
+    const onCard = [this.dealerCardsLayer, this.playerCardsLayer, this.communityLayer].some(
+      (layer) => layer.visible && (layer.list as Phaser.GameObjects.Container[]).some((card) => card.getBounds().contains(x, y)),
+    );
+    const blank = clear && !pointer.rightButtonDown() && !onCard && onBlankFelt(LAYOUT, GAME_HEIGHT, x, y);
+    const ready = (button: FooterButton): boolean =>
+      this.swapGuard.accepts(button, at) && (button !== 'rebet' || this.canRebet);
+    this.gestures.down(pointer.id, x, y, at, blank ? feltActions(ready) : null);
   }
 
   /** 只顯示這個階段的按鈕。 */
@@ -597,9 +654,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** popIn：新押的籌碼彈進來。 */
-  private act(action: () => { ok: boolean; message: string }, popIn = false): void {
-    action();
+  private act(action: () => { ok: boolean; message: string }, popIn = false): boolean {
+    const { ok } = action();
     this.refresh(popIn);
+    return ok;
   }
 
   update(): void {
@@ -607,19 +665,19 @@ export class GameScene extends Phaser.Scene {
     this.betPress.update();
   }
 
-  private onStart(): void {
+  private onStart(): boolean {
     if (this.jpAccepting) {
-      return;
+      return false;
     }
     const before = this.session.snapshot();
     const result = this.session.start();
     if (!result.ok) {
       this.refresh();
-      return;
+      return false;
     }
     if (!before.jackpotBet) {
       this.refresh();
-      return;
+      return true;
     }
     this.jpAccepting = true;
     this.displayedPool = before.jackpotPool.amount;
@@ -633,6 +691,7 @@ export class GameScene extends Phaser.Scene {
         this.refresh();
       });
     });
+    return true;
   }
 
   private playJackpotCollect(onDone: () => void): void {
@@ -679,6 +738,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private refresh(popIn = false): void {
+    // 前一階段按下的，不能算進這一階段的手勢
+    this.gestures.reset();
     const snap = this.session.snapshot();
     if (snap.phase === 'betting') {
       this.cardsRevealed = true;
@@ -777,7 +838,8 @@ export class GameScene extends Phaser.Scene {
     this.renderPayouts(snap, summary);
     const canAct =
       this.cardsRevealed && !holdingDeal && !snap.jackpotPending && !this.revealing && !this.payouts.celebrating;
-    this.rebetButton.setEnabled(Boolean(snap.lastBets) && (betting || settled));
+    this.canRebet = Boolean(snap.lastBets) && (betting || settled);
+    this.rebetButton.setEnabled(this.canRebet);
     if (betting) {
       this.showButtons('betting');
     } else if (!canAct) {
