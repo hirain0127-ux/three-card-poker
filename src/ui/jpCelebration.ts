@@ -12,6 +12,8 @@ interface CelebrationOptions {
   amount: number;
   /** 不放煙火、光芒與彩帶，面板直接擺好。 */
   calm: boolean;
+  /** 按了「確認」、面板全部銷毀之後呼叫。 */
+  onConfirm?: () => void;
 }
 
 /** 使用者的系統設定了減少動態效果。 */
@@ -118,9 +120,9 @@ const amountText = (value: number): string => Math.round(value).toLocaleString('
 
 /**
  * JP 中獎的慶祝面板（決策者 2026-12-30 17:36）。煙火、彩帶、光芒一直循環，直到玩家按「確認」。
- * 回傳的函式立刻全部銷毀，重複呼叫沒有關係。
+ * 回傳的函式立刻全部銷毀，不會呼叫 onConfirm，重複呼叫沒有關係。
  */
-export function showJpCelebration(scene: Phaser.Scene, { stage, hand, amount, calm }: CelebrationOptions): () => void {
+export function showJpCelebration(scene: Phaser.Scene, { stage, hand, amount, calm, onConfirm }: CelebrationOptions): () => void {
   const shared = SHARED_JP_CELEBRATION;
   const center = { x: stage.w / 2, y: stage.h * shared.centerY };
   const layer = scene.add.container(0, 0).setDepth(shared.depth);
@@ -226,6 +228,7 @@ export function showJpCelebration(scene: Phaser.Scene, { stage, hand, amount, ca
   face.on('pointerup', (pointer: Phaser.Input.Pointer) => {
     if (pointer.id === pressed) {
       destroy();
+      onConfirm?.();
     }
   });
 

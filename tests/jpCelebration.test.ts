@@ -72,10 +72,11 @@ function fakeScene() {
 }
 const open = (options: { calm?: boolean; amount?: number } = {}) => {
   const fake = fakeScene();
-  const close = showJpCelebration(fake.scene as never, { stage: STAGE, hand: '順子', amount: options.amount ?? 3000, calm: options.calm ?? false });
+  const confirmed = vi.fn();
+  const close = showJpCelebration(fake.scene as never, { onConfirm: confirmed, stage: STAGE, hand: '順子', amount: options.amount ?? 3000, calm: options.calm ?? false });
   const words = () => fake.of('text').map(({ value }) => value);
   const button = fake.of('image').find(({ interactive }) => interactive)!;
-  return { ...fake, close, words, button };
+  return { ...fake, close, words, button, confirmed };
 };
 
 describe('jackpot celebration panel', () => {
@@ -139,7 +140,7 @@ describe('jackpot celebration panel', () => {
   });
 
   it('closes only from the confirm button, taking everything with it', () => {
-    const { of, button, alive, advance } = open();
+    const { of, button, alive, advance, confirmed } = open();
     const dim = of('dim')[0]!;
     // 蓋滿整個舞台，按了沒有反應
     expect([dim.interactive, dim.x - dim.w / 2 <= 0, dim.x + dim.w / 2 >= 720, dim.y - dim.h / 2 <= 0, dim.y + dim.h / 2 >= STAGE.h]).toEqual(Array(5).fill(true));
@@ -149,7 +150,9 @@ describe('jackpot celebration panel', () => {
     button.fire('pointerup');
     expect(alive().nodes).toBeGreaterThan(0);
     button.fire('pointerdown');
+    expect(confirmed).not.toHaveBeenCalled();
     button.fire('pointerup');
+    expect(confirmed).toHaveBeenCalledTimes(1);
     expect(alive()).toEqual({ nodes: 0, timers: 0, tweens: 0 });
     const bursts = of('particles')[0]!.bursts.length;
     advance(5000);
@@ -157,9 +160,10 @@ describe('jackpot celebration panel', () => {
   });
 
   it('can be closed by the table as well, more than once', () => {
-    const { close, alive } = open();
+    const { close, alive, confirmed } = open();
     close();
     close();
+    expect(confirmed).not.toHaveBeenCalled();
     expect(alive()).toEqual({ nodes: 0, timers: 0, tweens: 0 });
   });
 

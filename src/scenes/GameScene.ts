@@ -113,8 +113,6 @@ export class GameScene extends Phaser.Scene {
   private revealing: 'dealer' | 'jackpot' | null = null;
   private cardBackKey = cardBackTextureKey('red');
   private payouts!: PayoutView;
-  /** 關掉 JP 慶祝面板；沒開時是空的。 */
-  private closeCelebration?: () => void;
   /** 桌布上的賠率字，派彩時淡掉，讓金額清楚。 */
   private feltPrints: Phaser.GameObjects.Text[] = [];
   /** 目前派的是哪一局、JP 開了沒。同一份結算只派一次。 */
@@ -386,7 +384,7 @@ export class GameScene extends Phaser.Scene {
         sixCard: this.sixCardAmountText,
         jackpot: this.jpAmountText,
       },
-      onDone: () => this.celebrateJackpot(),
+      onConfirm: () => this.refresh(),
     });
   }
 
@@ -582,6 +580,7 @@ export class GameScene extends Phaser.Scene {
     const { fromBottom, w, h } = SHARED_FOOTER.buttons;
     return (
       !this.revealing &&
+      !this.payouts.celebrating &&
       !this.session.snapshot().jackpotPending &&
       Math.abs(y - (GAME_HEIGHT - fromBottom)) <= h / 2 &&
       footerButtons('settled').some((button) => Math.abs(x - button.x) <= w / 2)
@@ -663,19 +662,6 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** 籌碼都收回後，JP 有賠付才慶祝；面板蓋住桌面，按「確認」才關。 */
-  private celebrateJackpot(): void {
-    const prize = jackpotPrize(this.session.snapshot());
-    if (prize) {
-      this.closeCelebration?.();
-      this.closeCelebration = showJpCelebration(this, {
-        stage: { w: GAME_WIDTH, h: GAME_HEIGHT },
-        ...prize,
-        calm: reducedMotion(),
-      });
-    }
-  }
-
   /** 左下籌碼。這局收回的籌碼要等飛進框裡才加，開牌與派彩時先不透露。 */
   private showBalance(): void {
     const snap = this.session.snapshot();
@@ -692,8 +678,6 @@ export class GameScene extends Phaser.Scene {
       this.autoSqueeze.cancel();
       this.squeeze?.hide();
       this.reveal?.hide();
-      this.closeCelebration?.();
-      this.closeCelebration = undefined;
       this.inspectOverlay?.setVisible(false);
       this.inspectImage?.setTexture(this.cardBackKey);
       releaseLargeCardTextures(this);
@@ -779,7 +763,14 @@ export class GameScene extends Phaser.Scene {
     const betting = snap.phase === 'betting';
     const decision = snap.phase === 'decision';
     const settled = snap.phase === 'settled' && this.dealerRevealed;
-    const canAct = this.cardsRevealed && !holdingDeal && !snap.jackpotPending && !this.revealing;
+    // 棄牌又押了 JP 時，先看完五張牌再結算
+    const showingFold = this.revealing !== null && Boolean(snap.settlement?.folded);
+    const summary =
+      settled && this.cardsRevealed && !holdingDeal && !showingFold ? settlementSummary(snap) : null;
+    // 中 JP 時會打開慶祝面板，這時不顯示按鈕，所以要在畫按鈕之前
+    this.renderPayouts(snap, summary);
+    const canAct =
+      this.cardsRevealed && !holdingDeal && !snap.jackpotPending && !this.revealing && !this.payouts.celebrating;
     this.rebetButton.setEnabled(Boolean(snap.lastBets) && (betting || settled));
     if (betting) {
       this.showButtons('betting');
@@ -789,12 +780,7 @@ export class GameScene extends Phaser.Scene {
       this.showButtons(decision ? 'decision' : settled ? 'settled' : null);
     }
 
-    // 棄牌又押了 JP 時，先看完五張牌再結算
-    const showingFold = this.revealing !== null && Boolean(snap.settlement?.folded);
-    const summary =
-      settled && this.cardsRevealed && !holdingDeal && !showingFold ? settlementSummary(snap) : null;
     this.renderBets(snap, summary, popIn);
-    this.renderPayouts(snap, summary);
     this.chipLayer.setVisible(betting);
 
     if (!holdingDeal && this.lastPhase === 'betting' && !betting) {
@@ -935,6 +921,9 @@ export class GameScene extends Phaser.Scene {
   /** 注區的籌碼與旁邊的小字。結算後輸的籌碼已收走、小字改標輸多少；贏與平手由派彩的大字標示。 */
   private renderBets(snap: SessionSnapshot, summary: SettlementSummary | null, popIn: boolean): void {
     const results = new Map((summary ? payoutItems(summary) : []).map((item) => [item.spot, item]));
+    if (this.payouts.celebrating) {
+      results.delete('jackpot');
+    }
     const draw = (
       spot: Exclude<SettledSpot, 'anteBonus'>,
       stack: ChipStack,
@@ -956,7 +945,7 @@ export class GameScene extends Phaser.Scene {
     draw('jackpot', this.jpStack, jpChips, this.jpAmountText, snap.jackpotBet ? formatAmount(JACKPOT_WAGER) : '未押');
   }
 
-  /** 結算在桌面上派彩；換局時立刻清桌。 */
+  /** 結算在桌面上派彩，中 JP 先慶祝再賠；換局時立刻清桌。 */
   private renderPayouts(snap: SessionSnapshot, summary: SettlementSummary | null): void {
     const key = summary ? `${snap.roundNumber}-${snap.jackpotPending}` : '';
     if (key === this.settleKey) {
@@ -965,9 +954,19 @@ export class GameScene extends Phaser.Scene {
     this.settleKey = key;
     this.feltPrints.forEach((print) => print.setAlpha(summary ? 0.12 : 0.5));
     if (summary) {
+      const prize = jackpotPrize(snap);
       this.payouts.show(summary, {
         jpCards: snap.communityCards.length > 0,
         returned: snap.jackpotPending ? null : returnedAmount(snap),
+        celebrate: prize
+          ? (onConfirm) =>
+              showJpCelebration(this, {
+                stage: { w: GAME_WIDTH, h: GAME_HEIGHT },
+                ...prize,
+                calm: reducedMotion(),
+                onConfirm,
+              })
+          : undefined,
       });
     } else {
       this.payouts.clear();

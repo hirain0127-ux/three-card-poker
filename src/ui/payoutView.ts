@@ -27,6 +27,8 @@ interface ShowOptions {
   jpCards: boolean;
   /** 派彩後要收回多少；JP 還沒開時是 null，先不收。 */
   returned: number | null;
+  /** JP 有賠付時打開慶祝面板，玩家按「確認」時呼叫 onConfirm；回傳直接關掉的函式。 */
+  celebrate?: (onConfirm: () => void) => () => void;
 }
 
 interface PayoutHooks {
@@ -38,8 +40,8 @@ interface PayoutHooks {
   onBusy?: (busy: boolean) => void;
   /** 各注區旁的小字（輸多少、沒押的 0），內容由牌桌寫，收回時跟著淡出。 */
   betLabels?: Partial<Record<SettledSpot, Phaser.GameObjects.Text>>;
-  /** 整局結算完（含收回）或被跳過後呼叫一次；JP 還沒開、換局清桌都不會。 */
-  onDone?: () => void;
+  /** 慶祝面板確認了，正要推 JP 的賠付。 */
+  onConfirm?: () => void;
 }
 
 /**
@@ -66,6 +68,9 @@ export class PayoutView {
   collecting = false;
   /** 收回的總額裡，已經加進左下籌碼的部分。 */
   banked = 0;
+  /** 慶祝面板開著，JP 還沒賠；這時不能換局，確認後就照一般規則。 */
+  celebrating = false;
+  private closeCelebration?: () => void;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -76,8 +81,25 @@ export class PayoutView {
     this.root = scene.add.container(0, 0).setDepth(8);
   }
 
-  /** 已經派過的注不重來，所以 JP 開完只會多推 JP 那一份。 */
-  show(summary: SettlementSummary, { jpCards, returned }: ShowOptions): void {
+  /**
+   * 已經派過的注不重來，所以 JP 開完只會多推 JP 那一份。
+   * 中 JP 時先慶祝，玩家確認後才推 JP 的賠付並收回（決策者 2026-12-30 18:32）。
+   */
+  show(summary: SettlementSummary, { celebrate, ...options }: ShowOptions): void {
+    if (!celebrate) {
+      this.pay(summary, options);
+      return;
+    }
+    this.celebrating = true;
+    this.closeCelebration = celebrate(() => {
+      this.closeCelebration = undefined;
+      this.celebrating = false;
+      this.hooks.onConfirm?.();
+      this.pay(summary, options);
+    });
+  }
+
+  private pay(summary: SettlementSummary, { jpCards, returned }: Omit<ShowOptions, 'celebrate'>): void {
     this.places = payoutPlaces(LAYOUT, jpCards);
     const items = payoutItems(summary).filter(({ spot }) => !this.shown.has(spot));
     items.forEach(({ spot }) => this.shown.add(spot));
@@ -104,7 +126,6 @@ export class PayoutView {
 
   private finish(): void {
     this.hooks.onBusy?.(false);
-    this.hooks.onDone?.();
   }
 
   /** 直接到最後的樣子：籌碼收完、字清掉、餘額加完。JP 還沒開時只到派完彩，籌碼與字留著等 JP。 */
@@ -121,9 +142,6 @@ export class PayoutView {
       this.hooks.onCollect();
       this.hooks.onBanked();
     }
-    if (this.returned !== null) {
-      this.hooks.onDone?.();
-    }
   }
 
   /** 停掉所有動畫與還沒做的步驟。 */
@@ -137,6 +155,9 @@ export class PayoutView {
   /** 立刻清桌，動畫跑到一半也一樣。 */
   clear(): void {
     this.halt();
+    this.closeCelebration?.();
+    this.closeCelebration = undefined;
+    this.celebrating = false;
     this.collecting = false;
     this.banked = 0;
     this.returned = null;
