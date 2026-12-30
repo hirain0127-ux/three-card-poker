@@ -8,7 +8,7 @@ export type FooterButton = 'clear' | 'start' | 'rebet' | 'fold' | 'play' | 'next
  */
 const SLOTS = {
   betting: ['clear', 'start', 'rebet'],
-  decision: ['fold', 'play'],
+  decision: ['play', 'fold'],
   settled: ['next', 'rebet', null],
 } as const satisfies Record<string, ReadonlyArray<FooterButton | null>>;
 

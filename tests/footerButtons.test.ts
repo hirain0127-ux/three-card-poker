@@ -8,7 +8,7 @@ describe('footer buttons', () => {
   it('puts rebet after a round exactly where start is while betting', () => {
     expect(at('betting')).toEqual({ clear: 162, start: 360, rebet: 558 });
     expect(at('settled')).toEqual({ next: 162, rebet: 360 });
-    expect(at('decision')).toEqual({ fold: 261, play: 459 });
+    expect(at('decision')).toEqual({ play: 261, fold: 459 });
   });
 
   it('starts the next round with rebet and then start', () => {
