@@ -25,7 +25,7 @@ describe('settlement summary', () => {
   it.each([
     ['win', '贏 +'],
     ['lose', '輸 -'],
-    ['push', '和 0'],
+    ['push', '平手 0'],
   ] as const)('says %s in the headline', (verdict, start) => {
     const { summary } = play(DECKS[verdict], ['ante']);
     expect(summary.verdict).toBe(verdict);

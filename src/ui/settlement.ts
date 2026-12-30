@@ -23,7 +23,7 @@ export interface SettlementSummary {
   bets: SettlementBet[];
 }
 
-const WORD: Record<Verdict, string> = { win: '贏', lose: '輸', push: '和' };
+const WORD: Record<Verdict, string> = { win: '贏', lose: '輸', push: '平手' };
 
 export const verdictOf = (net: number): Verdict => (net > 0 ? 'win' : net < 0 ? 'lose' : 'push');
 export const verdictWord = (net: number): string => WORD[verdictOf(net)];

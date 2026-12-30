@@ -847,7 +847,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * 結算面板：直接在最下面那排牌的下方彈出放大的「贏／輸／和」與金額，停一下大字縮回上緣、列出各注。
+   * 結算面板：直接在最下面那排牌的下方彈出放大的「贏／輸／平手」與金額，停一下大字縮回上緣、列出各注。
    * 從頭到尾不離開這個位置，莊家、玩家與 JP 的牌都不會被擋住。點一下面板可跳過停留。
    */
   private renderSettlePanel(settled: boolean): void {
