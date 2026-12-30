@@ -34,7 +34,8 @@ import {
   ensureLargeCardTexture,
   releaseLargeCardTextures,
 } from '../ui/cards';
-import { breakdownAmount, chipTextureKey, ensureChipTextures } from '../ui/chips';
+import { ChipStack } from '../ui/chipStack';
+import { chipTextureKey, ensureChipTextures } from '../ui/chips';
 import { addArcPrint, addFeltPrint } from '../ui/feltPrint';
 import { preloadHands } from '../ui/hands';
 import { addBalance, type BalanceView } from '../ui/balance';
@@ -61,7 +62,7 @@ import {
   drawCircleBetSpot,
   drawPlaySpot,
 } from '../ui/betSpots';
-import { JP_SENSOR_RADIUS, LAYOUT, SPOT_CHIP_SIZE } from '../ui/tableLayout';
+import { JP_SENSOR_RADIUS, LAYOUT } from '../ui/tableLayout';
 import { TapCatcher } from '../ui/tapCatcher';
 import { addButton, addCasinoLabel, addLabel, ensureButtonTextures, type ButtonHandle } from '../ui/widgets';
 
@@ -124,11 +125,11 @@ export class GameScene extends Phaser.Scene {
     glow: Phaser.GameObjects.Arc;
   }> = [];
   private chipLayer!: Phaser.GameObjects.Container;
-  private anteStack!: Phaser.GameObjects.Container;
-  private pairStack!: Phaser.GameObjects.Container;
-  private playStack!: Phaser.GameObjects.Container;
-  private jpStack!: Phaser.GameObjects.Container;
-  private sixCardStack!: Phaser.GameObjects.Container;
+  private anteStack!: ChipStack;
+  private pairStack!: ChipStack;
+  private playStack!: ChipStack;
+  private jpStack!: ChipStack;
+  private sixCardStack!: ChipStack;
   private betPress!: BetPressInput<ClearableSpot>;
   private startButton!: ButtonHandle;
   private clearButton!: ButtonHandle;
@@ -338,26 +339,26 @@ export class GameScene extends Phaser.Scene {
       .setDisplaySize(JP_SENSOR_RADIUS * 2, JP_SENSOR_RADIUS * 2);
     this.jpSensor.setInteractive({ useHandCursor: true });
     this.jpAmountText = addLabel(this, 360 + JP_SENSOR_RADIUS + 2, LAYOUT.amountY, '未押', 16, '#ffe08a', 0);
-    this.jpStack = this.add.container(360, JP_Y);
+    this.jpStack = new ChipStack(this, 360, JP_Y);
 
     const pairHit = drawCircleBetSpot(this, PAIR_SPOT.x, PAIR_SPOT.y, PAIR_SPOT.radius, 'Pair Plus');
     const sixCardHit = drawCircleBetSpot(this, SIX_CARD_SPOT.x, SIX_CARD_SPOT.y, SIX_CARD_SPOT.radius, '6 Card Bonus');
     const anteHit = drawAnteSpot(this);
     drawPlaySpot(this, () => this.onPlaySpot());
-    this.pairStack = this.add.container(PAIR_SPOT.x, PAIR_SPOT.y);
-    this.sixCardStack = this.add.container(SIX_CARD_SPOT.x, SIX_CARD_SPOT.y);
-    this.anteStack = this.add.container(ANTE_SPOT.x, ANTE_SPOT.y);
-    this.playStack = this.add.container(PLAY_SPOT.x, PLAY_SPOT.y);
+    this.pairStack = new ChipStack(this, PAIR_SPOT.x, PAIR_SPOT.y);
+    this.sixCardStack = new ChipStack(this, SIX_CARD_SPOT.x, SIX_CARD_SPOT.y);
+    this.anteStack = new ChipStack(this, ANTE_SPOT.x, ANTE_SPOT.y);
+    this.playStack = new ChipStack(this, PLAY_SPOT.x, PLAY_SPOT.y);
     this.betPress = new BetPressInput<ClearableSpot>(this, {
       canClear: (spot) => this.canChangeBets() && this.session.spotAmount(spot) > 0,
       onTap: (spot) => this.onBetTap(spot),
       onClear: (spot) => this.act(() => this.session.clearSpot(spot)),
     });
     const { radius } = LAYOUT;
-    this.betPress.add('pairPlus', pairHit, { ...PAIR_SPOT, stack: this.pairStack });
-    this.betPress.add('sixCard', sixCardHit, { ...SIX_CARD_SPOT, stack: this.sixCardStack });
-    this.betPress.add('ante', anteHit, { x: ANTE_SPOT.x, y: ANTE_SPOT.y, radius, stack: this.anteStack });
-    this.betPress.add('jackpot', this.jpSensor, { x: 360, y: JP_Y, radius, stack: this.jpStack });
+    this.betPress.add('pairPlus', pairHit, { ...PAIR_SPOT, stack: this.pairStack.view });
+    this.betPress.add('sixCard', sixCardHit, { ...SIX_CARD_SPOT, stack: this.sixCardStack.view });
+    this.betPress.add('ante', anteHit, { x: ANTE_SPOT.x, y: ANTE_SPOT.y, radius, stack: this.anteStack.view });
+    this.betPress.add('jackpot', this.jpSensor, { x: 360, y: JP_Y, radius, stack: this.jpStack.view });
     this.pairAmountText = addLabel(this, PAIR_SPOT.x, LAYOUT.amountY, '0', 18, '#ffe08a');
     this.sixCardAmountText = addLabel(this, SIX_CARD_SPOT.x, LAYOUT.amountY, '0', 18, '#ffe08a');
     this.anteAmountText = addLabel(this, ANTE_SPOT.x + ANTE_SPOT.halfW + 8, ANTE_SPOT.y, '0', 18, '#ffe08a', 0);
@@ -370,10 +371,10 @@ export class GameScene extends Phaser.Scene {
       () => this.payouts.skip(),
     );
     this.payouts = new PayoutView(this, GAME_HEIGHT, {
-      ante: this.anteStack,
-      play: this.playStack,
-      pairPlus: this.pairStack,
-      sixCard: this.sixCardStack,
+      ante: this.anteStack.view,
+      play: this.playStack.view,
+      pairPlus: this.pairStack.view,
+      sixCard: this.sixCardStack.view,
     }, {
       onCollect: () => this.refresh(),
       onBanked: () => this.showBalance(),
@@ -396,9 +397,9 @@ export class GameScene extends Phaser.Scene {
 
   private onBetTap(spot: ClearableSpot): void {
     if (spot !== 'jackpot') {
-      this.act(() => this.session.placeBet(spot));
+      this.act(() => this.session.placeBet(spot), true);
     } else if (this.session.snapshot().phase === 'betting' && !this.jpAccepting) {
-      this.act(() => this.session.toggleJackpot());
+      this.act(() => this.session.toggleJackpot(), true);
     }
   }
 
@@ -587,9 +588,10 @@ export class GameScene extends Phaser.Scene {
     );
   }
 
-  private act(action: () => { ok: boolean; message: string }): void {
+  /** popIn：新押的籌碼彈進來。 */
+  private act(action: () => { ok: boolean; message: string }, popIn = false): void {
     action();
-    this.refresh();
+    this.refresh(popIn);
   }
 
   update(): void {
@@ -626,9 +628,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private playJackpotCollect(onDone: () => void): void {
-    const chips = this.add.container(360, JP_Y).setDepth(12);
-    this.renderBetStack(chips, JACKPOT_WAGER);
-    this.jpStack.removeAll(true);
+    const stack = new ChipStack(this, 360, JP_Y);
+    stack.show(JACKPOT_WAGER);
+    const chips = stack.view.setDepth(12);
     this.tweens.add({
       targets: chips,
       x: 360,
@@ -681,7 +683,7 @@ export class GameScene extends Phaser.Scene {
     this.balance.setAmount(snap.bankroll - waiting);
   }
 
-  private refresh(): void {
+  private refresh(popIn = false): void {
     const snap = this.session.snapshot();
     if (snap.phase === 'betting') {
       this.cardsRevealed = true;
@@ -791,7 +793,7 @@ export class GameScene extends Phaser.Scene {
     const showingFold = this.revealing !== null && Boolean(snap.settlement?.folded);
     const summary =
       settled && this.cardsRevealed && !holdingDeal && !showingFold ? settlementSummary(snap) : null;
-    this.renderBets(snap, summary);
+    this.renderBets(snap, summary, popIn);
     this.renderPayouts(snap, summary);
     this.chipLayer.setVisible(betting);
 
@@ -931,18 +933,18 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** 注區的籌碼與旁邊的小字。結算後輸的籌碼已收走、小字改標輸多少；贏與平手由派彩的大字標示。 */
-  private renderBets(snap: SessionSnapshot, summary: SettlementSummary | null): void {
+  private renderBets(snap: SessionSnapshot, summary: SettlementSummary | null, popIn: boolean): void {
     const results = new Map((summary ? payoutItems(summary) : []).map((item) => [item.spot, item]));
     const draw = (
       spot: Exclude<SettledSpot, 'anteBonus'>,
-      stack: Phaser.GameObjects.Container,
+      stack: ChipStack,
       chips: number,
       text: Phaser.GameObjects.Text,
       stake: string,
     ): void => {
       const result = results.get(spot);
       const lost = result?.kind === 'lose';
-      this.renderBetStack(stack, lost || (summary && this.payouts.collecting) ? 0 : chips);
+      stack.show(lost || (summary && this.payouts.collecting) ? 0 : chips, popIn);
       text.setText(!result ? stake : lost ? result.text : '');
       text.setColor(lost ? SHARED_SETTLE.colors.lose : '#ffe08a');
     };
@@ -999,18 +1001,6 @@ export class GameScene extends Phaser.Scene {
           ease: 'Cubic.easeOut',
         });
       });
-    });
-  }
-
-  private renderBetStack(layer: Phaser.GameObjects.Container, amount: number, size = SPOT_CHIP_SIZE): void {
-    layer.removeAll(true);
-    if (amount <= 0) {
-      return;
-    }
-    const chips = breakdownAmount(amount).slice(0, 6);
-    chips.forEach((chip, index) => {
-      const image = this.add.image(0, -index * 8, chipTextureKey(chip)).setDisplaySize(size, size);
-      layer.add(image);
     });
   }
 
