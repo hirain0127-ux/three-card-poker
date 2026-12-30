@@ -51,7 +51,7 @@ export const SHARED_SETTLE = {
 } as const;
 
 /**
- * 左下的「剩餘籌碼 9,600」：任何階段都在同一個位置。
+ * 左下的「籌碼 9,600」：任何階段都在同一個位置。
  * 標題加數字寬度超過 maxTextW 就一起等比縮小，底框不變寬。
  */
 export const SHARED_BALANCE = {
@@ -64,7 +64,7 @@ export const SHARED_BALANCE = {
   fillAlpha: 0.95,
   stroke: 0xd4b15a,
   strokeWidth: 2,
-  label: '剩餘籌碼',
+  label: '籌碼',
   labelSize: 20,
   amountSize: 36,
   /** 標題與數字的間距。 */

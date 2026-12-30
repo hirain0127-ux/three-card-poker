@@ -107,7 +107,7 @@ describe('balance shared with the other table', () => {
   it('uses the agreed place, size and colours', () => {
     expect(SHARED_BALANCE).toEqual({
       x: 143, fromBottom: 120, w: 214, h: 44, radius: 12, fill: 0x07211a, fillAlpha: 0.95, stroke: 0xd4b15a,
-      strokeWidth: 2, label: '剩餘籌碼', labelSize: 20, amountSize: 36, gap: 8, color: '#ffe082', maxTextW: 198,
+      strokeWidth: 2, label: '籌碼', labelSize: 20, amountSize: 36, gap: 8, color: '#ffe082', maxTextW: 198,
     });
   });
 
