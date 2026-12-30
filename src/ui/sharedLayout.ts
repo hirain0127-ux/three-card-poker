@@ -118,7 +118,7 @@ export const SHARED_COLLECT = {
   fadeFrom: 0.7,
   /** 第一疊到框時開始加，數字滾動多久。 */
   rollMs: 600,
-  /** 開始收的同時，注區旁的「+金額」「平手」與輸的小紅字一起淡出多久；全輸沒得收時停 pauseMs 後淡出。 */
+  /** 開始收的同時，注區旁的「+金額」「平手」與輸的小紅字一起淡出多久；全輸沒得收時也停 pauseMs 後淡出。 */
   labelFadeMs: 300,
   /** 框上方的「+收回總額」：開始收就浮出，數字加完後淡出。底色與籌碼框相同、沒有框線。 */
   float: { x: 143, fromBottom: 172, fontSize: 38, color: '#ffe082', stroke: '#1c0a0c', strokeWidth: 8, h: 44, padX: 16, rise: 16, popMs: 200, fadeMs: 200 },
