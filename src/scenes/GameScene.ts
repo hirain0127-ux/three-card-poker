@@ -16,7 +16,7 @@ import {
   SIX_CARD_BONUS_ODDS,
 } from '../config/payouts';
 import { readBankroll, writeBankroll } from '../game/bankroll';
-import { ThreeCardPokerSession } from '../game/session';
+import { ThreeCardPokerSession, type ClearableSpot } from '../game/session';
 import { AutoSqueeze } from '../game/autoSqueeze';
 import { cardBackTextureKey } from '../game/cardBack';
 import { jackpotSensorLook } from '../game/jackpotSensor';
@@ -39,6 +39,7 @@ import { signedAmount } from '../ui/format';
 import { addArcPrint, addFeltPrint } from '../ui/feltPrint';
 import { preloadHands } from '../ui/hands';
 import { addBalance, type BalanceView } from '../ui/balance';
+import { BetPressInput } from '../ui/betPressInput';
 import { fitCamera } from '../ui/hiDpi';
 import { RevealView } from '../ui/revealView';
 import { jackpotShow } from '../ui/jackpotShow';
@@ -112,6 +113,7 @@ export class GameScene extends Phaser.Scene {
   private playStack!: Phaser.GameObjects.Container;
   private jpStack!: Phaser.GameObjects.Container;
   private sixCardStack!: Phaser.GameObjects.Container;
+  private betPress!: BetPressInput<ClearableSpot>;
   private startButton!: ButtonHandle;
   private clearButton!: ButtonHandle;
   private rebetButton!: ButtonHandle;
@@ -313,30 +315,44 @@ export class GameScene extends Phaser.Scene {
       .image(360, JP_Y, 'jp-sensor-dark')
       .setDisplaySize(JP_SENSOR_RADIUS * 2, JP_SENSOR_RADIUS * 2);
     this.jpSensor.setInteractive({ useHandCursor: true });
-    this.jpSensor.on('pointerdown', () => {
-      if (this.session.snapshot().phase === 'betting' && !this.jpAccepting) {
-        this.act(() => this.session.toggleJackpot());
-      }
-    });
     this.jpAmountText = addLabel(this, 360 + JP_SENSOR_RADIUS + 2, LAYOUT.amountY, '未押', 16, '#ffe08a', 0);
     this.jpStack = this.add.container(360, JP_Y);
 
-    drawCircleBetSpot(this, PAIR_SPOT.x, PAIR_SPOT.y, PAIR_SPOT.radius, 'Pair Plus', () =>
-      this.act(() => this.session.placeBet('pairPlus')),
-    );
-    drawCircleBetSpot(this, SIX_CARD_SPOT.x, SIX_CARD_SPOT.y, SIX_CARD_SPOT.radius, '6 Card Bonus', () =>
-      this.act(() => this.session.placeBet('sixCard')),
-    );
-    drawAnteSpot(this, () => this.act(() => this.session.placeBet('ante')));
+    const pairHit = drawCircleBetSpot(this, PAIR_SPOT.x, PAIR_SPOT.y, PAIR_SPOT.radius, 'Pair Plus');
+    const sixCardHit = drawCircleBetSpot(this, SIX_CARD_SPOT.x, SIX_CARD_SPOT.y, SIX_CARD_SPOT.radius, '6 Card Bonus');
+    const anteHit = drawAnteSpot(this);
     drawPlaySpot(this, () => this.onPlaySpot());
     this.pairStack = this.add.container(PAIR_SPOT.x, PAIR_SPOT.y);
     this.sixCardStack = this.add.container(SIX_CARD_SPOT.x, SIX_CARD_SPOT.y);
     this.anteStack = this.add.container(ANTE_SPOT.x, ANTE_SPOT.y);
     this.playStack = this.add.container(PLAY_SPOT.x, PLAY_SPOT.y);
+    this.betPress = new BetPressInput<ClearableSpot>(this, {
+      canClear: (spot) => this.canChangeBets() && this.session.spotAmount(spot) > 0,
+      onTap: (spot) => this.onBetTap(spot),
+      onClear: (spot) => this.act(() => this.session.clearSpot(spot)),
+    });
+    const { radius } = LAYOUT;
+    this.betPress.add('pairPlus', pairHit, { ...PAIR_SPOT, stack: this.pairStack });
+    this.betPress.add('sixCard', sixCardHit, { ...SIX_CARD_SPOT, stack: this.sixCardStack });
+    this.betPress.add('ante', anteHit, { x: ANTE_SPOT.x, y: ANTE_SPOT.y, radius, stack: this.anteStack });
+    this.betPress.add('jackpot', this.jpSensor, { x: 360, y: JP_Y, radius, stack: this.jpStack });
     this.pairAmountText = addLabel(this, PAIR_SPOT.x, LAYOUT.amountY, '0', 18, '#ffe08a');
     this.sixCardAmountText = addLabel(this, SIX_CARD_SPOT.x, LAYOUT.amountY, '0', 18, '#ffe08a');
     this.anteAmountText = addLabel(this, ANTE_SPOT.x + ANTE_SPOT.halfW + 8, ANTE_SPOT.y, '0', 18, '#ffe08a', 0);
     this.playAmountText = addLabel(this, PLAY_SPOT.x + PLAY_SPOT.box / 2 + 8, PLAY_SPOT.y, '', 18, '#ffe08a', 0);
+  }
+
+  /** 還沒按開始、莊家也還沒在收 JP。 */
+  private canChangeBets(): boolean {
+    return this.session.snapshot().phase === 'betting' && !this.jpAccepting && this.displayedPool === null;
+  }
+
+  private onBetTap(spot: ClearableSpot): void {
+    if (spot !== 'jackpot') {
+      this.act(() => this.session.placeBet(spot));
+    } else if (this.session.snapshot().phase === 'betting' && !this.jpAccepting) {
+      this.act(() => this.session.toggleJackpot());
+    }
   }
 
   private onPlaySpot(): void {
@@ -517,6 +533,7 @@ export class GameScene extends Phaser.Scene {
 
   update(): void {
     this.squeeze?.update();
+    this.betPress.update();
   }
 
   private onStart(): void {

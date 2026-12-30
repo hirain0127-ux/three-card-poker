@@ -52,6 +52,7 @@ npm run preview
 - 52 張牌面依實體牌的照片重做：花色的位置、大小、正反方向，角標數字的字型與粗細，都是把照片校正成 2.5:3.5 的正面後量出來的，數據在 `src/ui/cardArt/cardLayout.ts`。J、Q、K 的人物使用 Wikimedia Commons 的「English pattern playing cards deck」SVG（作者 Dmitry Fomin，CC0 公共領域），等比放進牌框，不拉伸；原檔與授權說明在 `public/cards/`。黑桃 A 為自家「HB POKER CLUB」圖樣。
 - 牌背為程式繪製的菱格：白底、水滴與菱形花紋、白色小方塊，滿版無邊框。第一局用賭場紅，之後每局紅藍交替；JP CARDS 跟該局同一顏色。深藍只取牌盒印刷藍，不含任何商標。
 - 結算面板直接在牌的下方彈出，先放大顯示「贏／輸／和」與總金額，停 1.2 秒後縮小並列出各注，位置不變、不擋住任何一張牌；點一下可跳過停留。有押 JP 時先顯示主注結果，JP 開完再彈出最終合計（`src/ui/settlement.ts`）。
+- 下注時按住有籌碼的注區 1 秒，那一區會整個清掉、籌碼退回；短按是加注，手指移開就取消（`src/game/betPress.ts`，數值在 `src/ui/sharedLayout.ts`，兩個遊戲相同）。
 - 結算後「重複下注」和下注時的「開始」在同一個位置：按一次放好上一局的注，同一處再按一次就開始；籌碼不足會提示。「下一局」在左邊（`src/ui/footerButtons.ts`）。
 - 畫面上方的「賠率表」可隨時查看 Ante Bonus、Pair Plus、6-Card Bonus 與 JP 賠率。
 - 「規則說明」頁有完整玩法。

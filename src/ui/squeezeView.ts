@@ -25,6 +25,7 @@ import type { CardBackColor } from '../game/cardBack';
 import type { Card } from '../rules/cards';
 import { CARD_ASPECT, CARD_DISPLAY_WIDTH, ensureLargeBackTexture, ensureLargeCardTexture } from './cards';
 import { HAND_SPRITES, type HandName } from './hands';
+import { eventTime } from './eventTime';
 import { RENDER_SCALE } from './hiDpi';
 import { addButton, addLabel } from './widgets';
 
@@ -352,11 +353,6 @@ export class SqueezeView {
       },
     });
   }
-}
-
-/** 用觸控事件本身的時間，畫面掉格時滑動速度才不會算錯。 */
-function eventTime(pointer: Phaser.Input.Pointer): number {
-  return pointer.event?.timeStamp ?? performance.now();
 }
 
 function ensureShadowTexture(scene: Phaser.Scene): void {

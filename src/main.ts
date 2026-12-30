@@ -46,6 +46,7 @@ async function boot(): Promise<void> {
   });
 
   followOrientation(game);
+  document.addEventListener('contextmenu', (event) => event.preventDefault());
   game.scene.start('game', { seed: Number.isFinite(seed) ? seed : undefined });
   window.__TCP_GAME__ = game;
 }

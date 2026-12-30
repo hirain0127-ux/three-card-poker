@@ -25,6 +25,14 @@ import type { Card } from '../rules/cards';
 
 export type GamePhase = 'betting' | 'decision' | 'settled';
 export type BetSpot = 'ante' | 'pairPlus' | 'sixCard';
+export type ClearableSpot = BetSpot | 'jackpot';
+
+const SPOT_NAMES: Record<ClearableSpot, string> = {
+  ante: 'Ante',
+  pairPlus: 'Pair Plus',
+  sixCard: '6-Card Bonus',
+  jackpot: 'JP',
+};
 
 export interface LastBets {
   ante: number;
@@ -209,6 +217,26 @@ export class ThreeCardPokerSession {
     this.saveBankroll();
     this.message = `已押 JP ${JACKPOT_WAGER}。`;
     return this.ok(this.message);
+  }
+
+  /** 這一區目前押了多少。 */
+  spotAmount(spot: ClearableSpot): number {
+    return spot === 'jackpot' ? (this.jackpotBet ? JACKPOT_WAGER : 0) : this[spot];
+  }
+
+  /** 只清一個注區，其他不動。 */
+  clearSpot(spot: ClearableSpot): ActionResult {
+    if (this.phase !== 'betting') {
+      return this.fail('現在不能清除下注。');
+    }
+    this.bankroll += this.spotAmount(spot);
+    if (spot === 'jackpot') {
+      this.jackpotBet = false;
+    } else {
+      this[spot] = 0;
+    }
+    this.saveBankroll();
+    return this.ok(`已移除 ${SPOT_NAMES[spot]} 的籌碼。`);
   }
 
   clearBets(): ActionResult {

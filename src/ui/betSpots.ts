@@ -33,11 +33,9 @@ export function drawCircleBetSpot(
   y: number,
   radius: number,
   title: string,
-  onClick: () => void,
-): void {
+): Phaser.GameObjects.GameObject {
   const spot = scene.add.circle(x, y, radius, 0x120c0c, 0.92).setStrokeStyle(3, 0xf0d060, 1);
   spot.setInteractive({ useHandCursor: true });
-  spot.on('pointerdown', onClick);
   scene.add
     .text(x, y, title === '6 Card Bonus' ? '6 Card\nBonus' : title, {
       fontFamily: FONT_FAMILY,
@@ -46,12 +44,13 @@ export function drawCircleBetSpot(
       align: 'center',
     })
     .setOrigin(0.5);
+  return spot;
 }
 
-export function drawAnteSpot(scene: Phaser.Scene, onClick: () => void): void {
+export function drawAnteSpot(scene: Phaser.Scene): Phaser.GameObjects.GameObject {
   const { x, y, halfW, halfH } = ANTE_SPOT;
   strokeDiamond(scene, x, y, halfW, halfH);
-  addSpotHit(scene, x, y, halfW * 2, halfH * 2, onClick);
+  const hit = scene.add.zone(x, y, halfW * 2, halfH * 2).setInteractive({ useHandCursor: true });
   scene.add
     .text(x, y, 'Ante', {
       fontFamily: FONT_FAMILY,
@@ -59,6 +58,7 @@ export function drawAnteSpot(scene: Phaser.Scene, onClick: () => void): void {
       color: '#f0d060',
     })
     .setOrigin(0.5);
+  return hit;
 }
 
 export function drawPlaySpot(scene: Phaser.Scene, onClick: () => void): void {
@@ -92,16 +92,4 @@ function strokeDiamond(
   graphics.lineTo(x - halfW, y);
   graphics.closePath();
   graphics.strokePath();
-}
-
-function addSpotHit(
-  scene: Phaser.Scene,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  onClick: () => void,
-): void {
-  const hit = scene.add.zone(x, y, width, height).setInteractive({ useHandCursor: true });
-  hit.on('pointerdown', onClick);
 }

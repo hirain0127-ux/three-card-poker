@@ -73,6 +73,20 @@ export const SHARED_BALANCE = {
   maxTextW: 198,
 } as const;
 
+/** 下注時按住注區上的籌碼，時間到就把那一區整個拿掉。 */
+export const SHARED_LONG_PRESS = {
+  /** 按住多久就把那一區清掉（毫秒）。 */
+  ms: 1000,
+  /** 按下後多久才開始顯示進度，短按加注時不會閃一下。 */
+  showAfterMs: 120,
+  /** 手指離按下的點超過這個距離（舞台單位）就算拖曳，取消。 */
+  dragTolerance: 24,
+  /** 籌碼從 1 淡到這個透明度。 */
+  fadeTo: 0.3,
+  /** 押注區外圈的進度環，由正上方順時針畫滿；半徑為押注區半徑加 offset。 */
+  ring: { offset: 7, width: 7, color: 0xffe082, alpha: 1, track: 0x07211a, trackAlpha: 0.7 },
+} as const;
+
 /** 一排 count 顆按鈕的中心 x。 */
 export function buttonRow(count: number): number[] {
   const { w, gap } = SHARED_FOOTER.buttons;
