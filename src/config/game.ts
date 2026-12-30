@@ -2,7 +2,8 @@
 
 export const GAME_ID = 'three-card-poker';
 
-export const STARTING_BANKROLL = 10_000;
+/** 新玩家與按「重置」後的籌碼（決策者 2026-12-30 19:56）。已有存檔的餘額不動。兩款遊戲相同。 */
+export const STARTING_BANKROLL = 20_000;
 
 export const BANKROLL_STORAGE_KEY = 'three-card-poker-bankroll-v1';
 

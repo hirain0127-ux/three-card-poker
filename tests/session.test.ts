@@ -14,9 +14,9 @@ describe('betting session', () => {
     resetJackpot();
   });
 
-  it('starts with 10,000 chips and 100/500/1000 denominations', () => {
+  it('starts with 20,000 chips and 100/500/1000 denominations', () => {
     const session = new ThreeCardPokerSession({ bankroll: STARTING_BANKROLL, seed: 1 });
-    expect(session.snapshot().bankroll).toBe(10_000);
+    expect(session.snapshot().bankroll).toBe(20_000);
     expect(session.selectChip(100).ok).toBe(true);
     expect(session.selectChip(500).ok).toBe(true);
     expect(session.selectChip(1000).ok).toBe(true);
@@ -95,16 +95,16 @@ describe('betting session', () => {
       const session = table();
       session.selectChip(1000);
       session.toggleJackpot();
-      expect([session.snapshot().bankroll, session.spotAmount('jackpot')]).toEqual([9700, 300]);
+      expect([session.snapshot().bankroll, session.spotAmount('jackpot')]).toEqual([STARTING_BANKROLL - 300, 300]);
       session.toggleJackpot();
-      expect([session.snapshot().bankroll, session.spotAmount('jackpot')]).toEqual([10_000, 0]);
+      expect([session.snapshot().bankroll, session.spotAmount('jackpot')]).toEqual([STARTING_BANKROLL, 0]);
     });
 
     it('gives 300 back when the spot is cleared', () => {
       const session = table();
       session.toggleJackpot();
       expect(session.clearSpot('jackpot').ok).toBe(true);
-      expect([session.snapshot().bankroll, session.snapshot().jackpotBet]).toEqual([10_000, false]);
+      expect([session.snapshot().bankroll, session.snapshot().jackpotBet]).toEqual([STARTING_BANKROLL, false]);
     });
 
     it('is refused with 299 and accepted with 300', () => {
@@ -253,9 +253,9 @@ describe('betting session', () => {
     expect(snap.settlement?.ante.net).toBe(-100);
   });
 
-  it('resets chips to 10,000', () => {
+  it('resets chips to 20,000', () => {
     const session = new ThreeCardPokerSession({ bankroll: 300, seed: 1 });
     session.resetChips();
-    expect(session.snapshot().bankroll).toBe(10_000);
+    expect(session.snapshot().bankroll).toBe(20_000);
   });
 });

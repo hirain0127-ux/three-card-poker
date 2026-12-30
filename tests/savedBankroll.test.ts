@@ -72,6 +72,27 @@ describe('the saved bankroll', () => {
     expect(session.snapshot().jackpot?.returned).toBe(paid);
   });
 
+  // 決策者 2026-12-30 19:56：起始籌碼 20,000，舊存檔不補差額
+  it.each([
+    ['nothing saved', null, 20_000],
+    ['12,345 saved', '12345', 12_345],
+    ['the old starting amount saved', '10000', 10_000],
+    ['an empty purse saved', '0', 0],
+  ])('opens with %s', (_name, before, bankroll) => {
+    saved = before;
+    expect(open().snapshot().bankroll).toBe(bankroll);
+    // 只是打開不會改存檔
+    expect(saved).toBe(before);
+  });
+
+  it('saves 20,000 on a reset, whatever was there', () => {
+    saved = '12345';
+    const session = open();
+    session.resetChips();
+    expect([session.snapshot().bankroll, saved, open().snapshot().bankroll]).toEqual([20_000, '20000', 20_000]);
+    expect(session.snapshot().message).toBe('籌碼已重置為 20,000。');
+  });
+
   // 2026-12-30 19:34：還沒收回就按重置，贏的錢跟著舊局一起作廢
   it.each([
     ['a win', 'Kh Kd Tc Qh 9d 7c', false, false],
