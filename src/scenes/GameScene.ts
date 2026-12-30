@@ -47,7 +47,8 @@ import { handLines, jackpotPrize } from '../ui/format';
 import { payoutItems, returnedAmount } from '../ui/payout';
 import { PayoutView } from '../ui/payoutView';
 import { settlementSummary, type SettledSpot, type SettlementSummary } from '../ui/settlement';
-import { footerButtons } from '../ui/footerButtons';
+import { ButtonSwapGuard } from '../ui/buttonSwapGuard';
+import { footerButtons, type FooterButton } from '../ui/footerButtons';
 import { SHARED_FOOTER, SHARED_SETTLE } from '../ui/sharedLayout';
 import { SqueezeView } from '../ui/squeezeView';
 import { ensureTableTextures } from '../ui/tableArt';
@@ -135,6 +136,7 @@ export class GameScene extends Phaser.Scene {
   private playButton!: ButtonHandle;
   private foldButton!: ButtonHandle;
   private nextButton!: ButtonHandle;
+  private readonly swapGuard = new ButtonSwapGuard<FooterButton>();
   private payoutOverlay!: Phaser.GameObjects.Container;
   private inspectOverlay!: Phaser.GameObjects.Container;
   private inspectImage!: Phaser.GameObjects.Image;
@@ -467,17 +469,19 @@ export class GameScene extends Phaser.Scene {
 
   private buildActions(): void {
     const { fromBottom, w, h } = SHARED_FOOTER.buttons;
-    const button = (label: string, onClick: () => void): ButtonHandle =>
-      addButton(this, 360, GAME_HEIGHT - fromBottom, w, h, label, onClick);
-    this.clearButton = button('清除', () => this.act(() => this.session.clearBets()));
-    this.startButton = button('開始', () => this.onStart());
-    this.rebetButton = button('重複下注', () => this.act(() => this.session.rebet()));
-    this.foldButton = button('棄牌', () => this.act(() => this.session.fold()));
-    this.playButton = button('跟注 Play', () => this.act(() => this.session.playHand()));
-    this.nextButton = button('下一局', () => this.act(() => this.session.nextRound()));
+    const button = (name: FooterButton, label: string, onClick: () => void): ButtonHandle =>
+      addButton(this, 360, GAME_HEIGHT - fromBottom, w, h, label, onClick, 'action', (pressedAt) =>
+        this.swapGuard.accepts(name, pressedAt),
+      );
+    this.clearButton = button('clear', '清除', () => this.act(() => this.session.clearBets()));
+    this.startButton = button('start', '開始', () => this.onStart());
+    this.rebetButton = button('rebet', '重複下注', () => this.act(() => this.session.rebet()));
+    this.foldButton = button('fold', '棄牌', () => this.act(() => this.session.fold()));
+    this.playButton = button('play', '跟注 Play', () => this.act(() => this.session.playHand()));
+    this.nextButton = button('next', '下一局', () => this.act(() => this.session.nextRound()));
   }
 
-  /** 只顯示這幾顆，並整組置中。 */
+  /** 只顯示這個階段的按鈕。 */
   private showButtons(phase: Parameters<typeof footerButtons>[0] | null): void {
     const all = {
       clear: this.clearButton,
@@ -488,6 +492,7 @@ export class GameScene extends Phaser.Scene {
       next: this.nextButton,
     };
     const row = phase ? footerButtons(phase) : [];
+    this.swapGuard.update(row.map(({ name, x }) => ({ action: name, x })), performance.now());
     Object.values(all).forEach((button) => button.setVisible(row.some(({ name }) => all[name] === button)));
     row.forEach(({ name, x }) => all[name].setPosition(x, GAME_HEIGHT - SHARED_FOOTER.buttons.fromBottom));
   }

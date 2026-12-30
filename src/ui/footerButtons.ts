@@ -4,11 +4,11 @@ export type FooterButton = 'clear' | 'start' | 'rebet' | 'fold' | 'play' | 'next
 
 /**
  * 各階段底部按鈕的格位，null 是空格。
- * 結算後的「重複下注」和下注時的「開始」同一格：同一個位置按兩次就開始下一局。
+ * 棄牌、重複下注、開始都在中格：手指停在同一個位置就能一路按到下一局（決策者 2026-12-30 17:58）。
  */
 const SLOTS = {
   betting: ['clear', 'start', 'rebet'],
-  decision: ['play', 'fold'],
+  decision: ['play', 'fold', null],
   settled: ['next', 'rebet', null],
 } as const satisfies Record<string, ReadonlyArray<FooterButton | null>>;
 

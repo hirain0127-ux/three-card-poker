@@ -49,6 +49,8 @@ export function addButton(
   label: string,
   onClick: () => void,
   variant: 'hud' | 'action' | 'wide' | 'close' = 'action',
+  /** 手指在這個時間按下算不算。 */
+  accepts: (pressedAt: number) => boolean = () => true,
 ): ButtonHandle {
   ensureButtonTextures(scene);
   const onKey = `btn-${variant}-on`;
@@ -67,8 +69,8 @@ export function addButton(
   image.setInteractive({ useHandCursor: true });
 
   let enabled = true;
-  image.on('pointerdown', () => {
-    if (!enabled) {
+  image.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+    if (!enabled || !accepts(pointer.downTime)) {
       return;
     }
     scene.tweens.add({

@@ -19,6 +19,8 @@ export const SHARED_FOOTER = {
   },
   /** 每顆按鈕同寬，不管兩顆或三顆都整組置中。 */
   buttons: { fromBottom: 60, w: 184, h: 64, gap: 14, fontSize: 24 },
+  /** 某一格換成另一顆按鈕後，這段時間內按下的都不算，免得連按一次跳兩步（決策者 2026-12-30 17:58）。 */
+  buttonSwapGuardMs: 300,
 } as const;
 
 /**
