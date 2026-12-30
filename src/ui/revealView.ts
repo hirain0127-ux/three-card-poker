@@ -32,8 +32,8 @@ const LIFT_MS = 260;
 const FLIP_HALF_MS = 170;
 const HOLD_MS = 520;
 const RETURN_MS = 380;
-/** 五張同時亮著，讓人看清楚有沒有中。 */
-export const HAND_HOLD_MS = 2200;
+/** 五張同時亮著，短暫停一下讓人看到牌型，就接結算面板（決策者 2026-12-30 09:06）。 */
+export const HAND_HOLD_MS = 800;
 
 export interface RevealRequest {
   title: string;

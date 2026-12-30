@@ -121,6 +121,11 @@ describe('all five cards after the jackpot opens', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
+  it('holds the five only briefly before the result panel', () => {
+    expect(HAND_HOLD_MS).toBeGreaterThanOrEqual(500);
+    expect(HAND_HOLD_MS).toBeLessThanOrEqual(1000);
+  });
+
   it('leaves the dealer reveal as it was', async () => {
     const { steps, onLift } = await play(false, false);
     expect(steps.every(({ cards: shown, ms }) => shown.length === 2 && ms < HAND_HOLD_MS)).toBe(true);
