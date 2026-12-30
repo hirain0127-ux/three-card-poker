@@ -137,6 +137,8 @@ export class GameScene extends Phaser.Scene {
   private foldButton!: ButtonHandle;
   private nextButton!: ButtonHandle;
   private readonly swapGuard = new ButtonSwapGuard<FooterButton>();
+  /** 發牌計時，最後一張落定才結束。 */
+  private dealTimer?: Phaser.Tweens.Tween;
   private payoutOverlay!: Phaser.GameObjects.Container;
   private inspectOverlay!: Phaser.GameObjects.Container;
   private inspectImage!: Phaser.GameObjects.Image;
@@ -683,6 +685,8 @@ export class GameScene extends Phaser.Scene {
     const snap = this.session.snapshot();
     if (snap.phase === 'betting') {
       this.cardsRevealed = true;
+      this.dealTimer?.remove();
+      this.swapGuard.dealt(performance.now());
       this.autoSqueeze.cancel();
       this.squeeze?.hide();
       this.reveal?.hide();
@@ -970,6 +974,14 @@ export class GameScene extends Phaser.Scene {
 
   private animateDeal(): void {
     const layers = [this.playerCardsLayer, this.dealerCardsLayer, this.communityLayer];
+    // 發牌途中 Play／棄牌看得到但不收，最後一張落定才開始算 buttonSwapGuardMs（決策者 2026-12-30）
+    const cards = layers.reduce((sum, layer) => sum + layer.list.length, 0);
+    this.swapGuard.deal();
+    this.dealTimer?.remove();
+    this.dealTimer = this.tweens.addCounter({
+      duration: DEAL_MS + DEAL_STAGGER_MS * (cards - 1),
+      onComplete: () => this.swapGuard.dealt(performance.now()),
+    });
     layers.forEach((layer, layerIndex) => {
       layer.list.forEach((child, index) => {
         const target = child as Phaser.GameObjects.Container;

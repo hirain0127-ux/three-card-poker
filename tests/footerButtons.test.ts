@@ -40,6 +40,46 @@ describe('footer buttons', () => {
     expect([3299, 3300].map((at) => guard.accepts(action, at))).toEqual([false, true]);
   });
 
+  const guarded = () => {
+    const guard = new ButtonSwapGuard<FooterButton>();
+    const show = (phase: Parameters<typeof footerButtons>[0] | null, now: number) =>
+      guard.update((phase ? footerButtons(phase) : []).map(({ name, x }) => ({ action: name, x })), now);
+    return { guard, show };
+  };
+
+  it.each(['play', 'fold'] as const)('ignores %s until 300ms after the last card has landed', (action) => {
+    const { guard, show } = guarded();
+    show('betting', 0);
+    // 直接開牌：按鈕一發牌就看得到，但牌還在飛
+    show('decision', 1000);
+    guard.deal();
+    // 發牌途中重畫也不會提早開始計時
+    show('decision', 1200);
+    expect([1000, 1300, 1900].map((at) => guard.accepts(action, at))).toEqual([false, false, false]);
+    guard.dealt(2000);
+    show('decision', 2100);
+    // 太早按下、牌到齊後才處理的也不算
+    expect([1900, 2299, 2300].map((at) => guard.accepts(action, at))).toEqual([false, false, true]);
+  });
+
+  it.each(['play', 'fold'] as const)('ignores %s until 300ms after the squeezed cards are open', (action) => {
+    const { guard, show } = guarded();
+    show(null, 1000);
+    guard.deal();
+    guard.dealt(1480);
+    // 咪牌中：牌發完了，玩家的牌還沒開
+    expect(guard.accepts(action, 5000)).toBe(false);
+    show('decision', 6000);
+    expect([6299, 6300].map((at) => guard.accepts(action, at))).toEqual([false, true]);
+  });
+
+  it('leaves the buttons after a round on the plain 300ms rule', () => {
+    const { guard, show } = guarded();
+    show('settled', 0);
+    guard.dealt(1000);
+    expect([299, 300, 1001].map((at) => guard.accepts('rebet', at))).toEqual([false, true, true]);
+  });
+
   it('starts the next round with rebet and then start', () => {
     const session = new ThreeCardPokerSession({ bankroll: 10_000, seed: 1 });
     session.placeBet('ante');
