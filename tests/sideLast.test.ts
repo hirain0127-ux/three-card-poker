@@ -590,22 +590,21 @@ describe('changing the way the last card is squeezed', () => {
   it('writes the side hint in one size at one height, the same for every card', () => {
     const shown = ([7, 8] as const).map((rank) => {
       const { seeSecond, next, press, move, label, view, scene } = setup(undefined, true, { rank, suit: 's' });
-      const top = () => label().y - label().height / 2;
-      const place = () => ({ size: label().fontSize, top: Math.round(top() * 100) / 100 });
-      const usual = place();
+      const usual = { size: label().fontSize, y: label().y };
       seeSecond();
       next();
-      expect(place()).toEqual(usual);
+      expect({ size: label().fontSize, y: label().y }).toEqual(usual);
       next();
       // 測試環境是 375x667 的矮畫面，四行縮到剛好不碰手；放得下時是 52（見 hintLayout）
       const { fontSize } = label();
+      const top = () => label().y - label().height / 2;
       const y = top();
       expect(fontSize).toBeGreaterThanOrEqual(40);
       const texts = [label().text];
       now += 1000;
       press();
-      for (let i = 0; i < 20; i += 1) {
-        move(8);
+      for (let i = 0; i < 60; i += 1) {
+        move(4, 0, 50);
         texts.push(label().text);
         expect(label().fontSize).toBe(fontSize);
         expect(top()).toBeCloseTo(y, 6);
@@ -614,11 +613,12 @@ describe('changing the way the last card is squeezed', () => {
       scene.play();
       view.open([{ rank: 2, suit: 'h' }, { rank: 3, suit: 'c' }, { rank: 4, suit: 's' }], 'red');
       scene.play();
-      expect(place()).toEqual(usual);
+      expect({ size: label().fontSize, y: label().y }).toEqual(usual);
       return texts;
     });
     expect(shown[0]).toEqual(shown[1]);
-    expect(shown[0]!.every((text) => text.includes('吹？還是頂？'))).toBe(true);
+    // 拉過兩個停頓點，字也不換
+    expect(new Set(shown[0])).toEqual(new Set(['吹？還是頂？\n點兩下 咪角\n快速拉 直接開牌']));
   });
 });
 

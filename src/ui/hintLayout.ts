@@ -42,8 +42,6 @@ export interface HintBox {
   /** 含黑底。 */
   width: number;
   height: number;
-  /** 換成這句時，手已經往右移了多遠。 */
-  shift: number;
 }
 
 /** 框中心的 x。邊咪靠左放，離右上進來的手遠一點。 */
@@ -85,7 +83,7 @@ export function fitHint(
     const entry = all[0]!;
     const floor = arrowFloor(kind, hintX(kind, entry.width)) + offset - entry.height - ARROW.gap;
     const textTop = Math.min(
-      ...all.map(({ width, height, shift }) => handTop(kind, hintX(kind, width) + width / 2 - shift) + offset - GAP - height),
+      ...all.map(({ width, height }) => handTop(kind, hintX(kind, width) + width / 2) + offset - GAP - height),
     );
     if (Math.min(textTop, floor - ARROW.thin) >= EDGE || size <= SMALLEST) {
       return { size, top: Math.max(EDGE, Math.min(CENTER_Y + offset - entry.height / 2, textTop, floor - ARROW.thick)) };
