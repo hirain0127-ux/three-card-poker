@@ -10,15 +10,19 @@ import rightShade from '../assets/hands/right-shade.webp';
 // 德州式瞇最後一張（Hirain, 2027-01-01）: the last-card squeeze
 // is the UTH squeeze itself — 橫瞇 (landscape, suit on the long
 // edge first) — so it wears the UTH hand layers and glove
-// cutouts, loaded under last-hand-* keys in this scene too. The
-// portrait left hand only presses the stack in 邊咪 (sideLast.ts).
+// cutouts, loaded under last-hand-* keys in this scene too.
 import uthLandscapeLeftBack from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-left-back.webp';
 import uthLandscapeLeftFront from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-left-front.webp';
 import uthLandscapeRightBack from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-right-back.webp';
 import uthLandscapeRightFront from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-right-front.webp';
 import uthLandscapeShadowLeft from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-shadow-left.webp';
 import uthLandscapeShadowRight from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-shadow-right.webp';
-import uthPortraitLeftFront from '../../casino-integration/pokerOriginal/uth/assets/hands/portrait-left-front.webp';
+// 邊咪、咪角的新手（決策者 2027-01-01 19:34）：左手共用一張，右手分牌前、牌後。
+import sideLeft from '../assets/hands/side/side-left.webp';
+import sideRightBack from '../assets/hands/side/side-right-back.webp';
+import sideRightFront from '../assets/hands/side/side-right-front.webp';
+import cornerRightBack from '../assets/hands/corner/corner-right-back.webp';
+import cornerRightFront from '../assets/hands/corner/corner-right-front.webp';
 
 const LAST_HAND_URLS: Record<string, string> = {
   'last-hand-landscape-left-back': uthLandscapeLeftBack,
@@ -27,7 +31,14 @@ const LAST_HAND_URLS: Record<string, string> = {
   'last-hand-landscape-right-front': uthLandscapeRightFront,
   'last-hand-landscape-shadow-left': uthLandscapeShadowLeft,
   'last-hand-landscape-shadow-right': uthLandscapeShadowRight,
-  'last-hand-portrait-left-front': uthPortraitLeftFront,
+};
+
+const SIDE_HAND_URLS: Record<string, string> = {
+  'side-hand-left': sideLeft,
+  'side-hand-right-front': sideRightFront,
+  'side-hand-right-back': sideRightBack,
+  'corner-hand-right-front': cornerRightFront,
+  'corner-hand-right-back': cornerRightBack,
 };
 
 const HAND_URLS: Record<HandName, string> = {
@@ -77,19 +88,22 @@ export function preloadHands(scene: Phaser.Scene): void {
         : url;
     scene.load.image(key, base);
   }
+  // 邊咪、咪角還沒有對應的手套圖，戴手套時也用這組手。
+  for (const [key, url] of Object.entries(SIDE_HAND_URLS)) {
+    scene.load.image(key, url);
+  }
   // The worn theme's cutouts (gloveThemes.ts): Hirain's
   // original files, laid over the squeeze untouched by
   // SqueezeView, split into left/right glove layers there so
   // the pulling glove follows the card (2026-12-31: 直接套上
   // 去，不要做任何處理；2027-01-01: 橫拉右手跟著往右，
   // 瞇最後一張左手跟著往下）. 橫拉 for the three-card slide,
-  // 橫瞇 for the last-card squeeze, 直瞇's left hand for 邊咪.
+  // 橫瞇 for the last-card squeeze.
   if (mode === 'cartoon') {
     const character = hbCartoonHand() ?? 'doraemon';
     if (hasGloveTheme(character)) {
       scene.load.image('glove-theme-slide', GLOVE_THEME_URLS[character].slide);
       scene.load.image('glove-theme-landscape', GLOVE_THEME_URLS[character].landscape);
-      scene.load.image('glove-theme-portrait', GLOVE_THEME_URLS[character].portrait);
     }
   }
 }
