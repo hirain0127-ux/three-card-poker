@@ -19,10 +19,10 @@ vi.mock('../src/ui/widgets', () => ({
 
 const { SqueezeView } = await import('../src/ui/squeezeView');
 const { numberRatioFor } = await import('../src/game/squeeze');
-const { SIDE_CARD } = await import('../src/ui/sideLayout');
+const { SIDE_CARD, sidePose } = await import('../src/ui/sideLayout');
 
 type Handler = (pointer: unknown) => void;
-type Tween = { targets: { progress: number }; onUpdate?: () => void; onComplete?: () => void };
+type Tween = { targets: { progress: number }; duration?: number; onUpdate?: () => void; onComplete?: () => void };
 
 class FakeObject {
   x = 0;
@@ -153,15 +153,15 @@ describe('squeezing the last card from the side', () => {
     for (const card of [first, second, third]) expect([card.x, card.y]).toEqual([0, 0]);
   });
 
-  it('pulls only the third card, to the right, as far as the finger goes', () => {
+  it('pulls only the third card, to the right, and further than the finger goes', () => {
     const { enterLast, layer, press, move, first, second, third } = setup();
     enterLast();
     now += 1000;
     const at = layer.x;
     press();
-    move(50);
-    // 牌轉了 90 度，本地 y 就是畫面的右
-    expect(third.y * layer.scaleX).toBeCloseTo(50, 6);
+    move(30);
+    // 牌轉了 90 度，本地 y 就是畫面的右；手指走 1，牌走 2.4
+    expect(third.y * layer.scaleX).toBeCloseTo(72, 6);
     expect([first.y, second.y, layer.x]).toEqual([0, 0, at]);
   });
 
@@ -240,9 +240,9 @@ describe('squeezing the last card from the side', () => {
     const before = hands().map(({ x }) => x);
     expect(before).toHaveLength(2);
     press();
-    move(50);
+    move(30);
     const moved = hands().map(({ x }, index) => x - before[index]!);
-    expect(moved.sort((a, b) => a - b)).toEqual([0, expect.closeTo(50, 6)]);
+    expect(moved.sort((a, b) => a - b)).toEqual([0, expect.closeTo(72, 6)]);
     expect(SIDE_CARD.length).toBeGreaterThan(50);
   });
 });
@@ -431,6 +431,103 @@ describe('changing the way the last card is squeezed', () => {
       tween.onComplete?.();
     }
     expect(layer.rotation).toBeCloseTo(SIDE, 6);
+  });
+
+  // 決策者 2027-01-01 18:40：先全部收起來，不要往左旋轉，收完直接放下來
+  it('gathers first, then puts the cards straight down for the side squeeze without turning or flying', () => {
+    const { seeSecond, next, press, move, release, doubleTap, scene, layer, first, second, third, hands } = setup();
+    seeSecond();
+    next();
+    now += 1000;
+    press();
+    for (let i = 0; i < 20; i += 1) move(0, 5);
+    release();
+    now += 1000;
+    const start = { x: layer.x, y: layer.y };
+    let putDown = 0;
+    let gathered = false;
+    const check = () => {
+      if (Math.abs(layer.rotation - LANDSCAPE) < 1e-6) {
+        expect(gathered).toBe(false);
+        expect([layer.x, layer.y]).toEqual([start.x, start.y]);
+        return;
+      }
+      gathered = true;
+      expect(layer.rotation).toBeCloseTo(SIDE, 6);
+      expect(layer.x).toBeCloseTo(sidePose().x, 6);
+      expect(Math.abs(layer.y - sidePose().y)).toBeLessThanOrEqual(20);
+      for (const card of [first, second, third]) expect([card.x, card.y]).toEqual([0, 0]);
+      expect(hands().map(({ alpha }) => alpha)).toEqual([1, 1]);
+    };
+    doubleTap();
+    for (let tween = scene.tweened.shift(); tween; tween = scene.tweened.shift()) {
+      check();
+      if (gathered) putDown += tween.duration!;
+      for (const progress of [0.1, 0.3, 0.5, 0.7, 0.9, 1]) {
+        tween.targets.progress = progress;
+        tween.onUpdate?.();
+        check();
+      }
+      tween.onComplete?.();
+      check();
+    }
+    expect(gathered).toBe(true);
+    expect(putDown).toBeLessThanOrEqual(150);
+    // 放下就能咪
+    now += 1000;
+    press();
+    move(30);
+    expect(third.y * layer.scaleX).toBeCloseTo(72, 6);
+  });
+
+  it('still stops at 20% and 55% and opens at 74% of the bigger card', () => {
+    const { enterLast, scene, press, move, third, layer } = setup(undefined, true, { rank: 7, suit: 's' });
+    enterLast();
+    now += 1000;
+    press();
+    const held = new Map<number, number>();
+    let furthest = 0;
+    for (let i = 0; i < 900 && scene.tweened.length === 0; i += 1) {
+      move(2);
+      const pull = (third.y * layer.scaleX) / SIDE_CARD.length;
+      if (scene.tweened.length > 0) break;
+      furthest = pull;
+      held.set(Number(pull.toFixed(4)), (held.get(Number(pull.toFixed(4))) ?? 0) + 1);
+    }
+    expect([...held].filter(([, count]) => count > 3).map(([pull]) => pull)).toEqual([0.2, 0.55]);
+    expect(furthest).toBeGreaterThan(0.73);
+    expect(furthest).toBeLessThan(0.74);
+  });
+
+  // 決策者 2027-01-01 18:49：靈敏度 2 倍；停頓和快滑的門檻不變
+  it('stops at 20% and 55% for as long as before, however far one move goes', () => {
+    const { enterLast, scene, press, move, third, layer } = setup();
+    enterLast();
+    now += 1000;
+    press();
+    const pull = () => (third.y * layer.scaleX) / SIDE_CARD.length;
+    for (const [at, pause] of [[0.2, 150], [0.55, 300]] as const) {
+      for (let i = 0; i < 20 && pull() < at; i += 1) move(140, 0, 400);
+      expect(pull()).toBeCloseTo(at, 6);
+      move(5, 0, pause - 10);
+      expect(pull()).toBeCloseTo(at, 6);
+      move(5, 0, 20);
+      expect(pull()).toBeGreaterThan(at);
+    }
+    expect(scene.tweened).toHaveLength(0);
+  });
+
+  it('does not take an ordinary pull for a fast swipe, though the card now runs ahead of the finger', () => {
+    const { enterLast, scene, press, move, release, third, layer, onDone } = setup();
+    enterLast();
+    now += 1000;
+    press();
+    // 手指每毫秒 0.8，是門檻 1.6 的一半；牌每毫秒走 1.9，用牌算就會誤判
+    for (let i = 0; i < 10; i += 1) move(12.8, 0, 16);
+    release();
+    scene.play();
+    expect(onDone).not.toHaveBeenCalled();
+    expect((third.y * layer.scaleX) / SIDE_CARD.length).toBeCloseTo(0.2, 1);
   });
 
   it('tells the player about the double tap in every way', () => {

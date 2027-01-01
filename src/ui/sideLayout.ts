@@ -6,16 +6,27 @@ import { cornerCover, type SideFace } from '../sideSqueeze/core';
 const SLIDE_CARD_WIDTH = 472;
 const SLIDE_CARD_LENGTH = (SLIDE_CARD_WIDTH * 3.5) / 2.5;
 
-const LENGTH = 500;
+/** 牌和手一起放大的倍率（決策者 2027-01-01 18:40）。 */
+export const SIDE_ZOOM = 1.2;
+const BASE_LENGTH = 500;
+const LENGTH = BASE_LENGTH * SIDE_ZOOM;
 const SCALE = LENGTH / SLIDE_CARD_LENGTH;
 /** 橫放的牌在畫面上的長邊（左右）與短邊（上下）。 */
 export const SIDE_CARD = { length: LENGTH, short: SLIDE_CARD_WIDTH * SCALE, scale: SCALE };
+
+/** 手指走同樣的距離，拉出的進度是原本的幾倍（決策者 2027-01-01 18:49）。 */
+const PULL_RATE = 2;
+
+/** 手指往右移 dx（畫面單位）是多少進度（牌長的比例）。以放大前的牌長算，放大才不會把靈敏度吃掉。 */
+export function pullOf(dx: number): number {
+  return (dx * PULL_RATE) / BASE_LENGTH;
+}
 
 /**
  * 疊牌右緣在畫面上的 x。右手會把第三張往右帶 0.74 個牌長，
  * 所以整疊靠左、左半截在畫面外，第三張到揭曉前才不會出畫面。
  */
-const STACK_RIGHT = 340;
+const STACK_RIGHT = 266;
 
 export function sidePose(): { x: number; y: number; rotation: number; scale: number } {
   return { x: STACK_RIGHT - LENGTH / 2, y: 620 + DESIGN_OFFSET_Y, rotation: -Math.PI / 2, scale: SCALE };

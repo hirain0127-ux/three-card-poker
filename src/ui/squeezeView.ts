@@ -688,13 +688,12 @@ export class SqueezeView {
     });
   }
 
-  /** 三張收成一疊轉橫，改成邊咪最後一張。 */
+  /** 三張已經收成一疊，直接放到邊咪的位置。 */
   private startSide(): void {
     this.mode = 'side';
     this.dragging = false;
-    this.side.enter(this.cards[2]!, (alpha) =>
-      this.layoutLastHands(alpha, this.cardLayer.x, this.cardLayer.y, 0, 0),
-    );
+    this.layoutLastHands(0, this.cardLayer.x, this.cardLayer.y, 0, 0);
+    this.side.enter(this.cards[2]!);
   }
 
   /** 三張收攏成一疊並轉橫，換成德州橫瞇的手，然後只咪
