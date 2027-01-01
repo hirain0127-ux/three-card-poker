@@ -6,7 +6,7 @@ import { SQUEEZE_TILT_DEG, gameHeightFor } from '../src/config/game';
 import { CROSS, crossFrame } from '../src/ui/cornerMove';
 import { HAND_SPRITES } from '../src/ui/hands';
 import { HINT_LINE, fitHint, guideArea, hintX, type HintKind } from '../src/ui/hintLayout';
-import { CORNER_HINT, LAST_HINT, SIDE_HINTS, SLIDE_HINTS } from '../src/ui/sideHint';
+import { CORNER_HINT, LAST_HINT, SLIDE_HINTS, sideHint } from '../src/ui/sideHint';
 import { CORNER_STACK_RIGHT, HAND_ART, SIDE_CARD, STACK_RIGHT, leftHandAt, rightHandAt, sidePose } from '../src/ui/sideLayout';
 import tops from './fixtures/handTops.json';
 
@@ -61,13 +61,11 @@ const sidePicture = (grip: 'side' | 'corner', stack: number, pull: number, right
   ];
 };
 const pulls = [0, 0.1, 0.19, 0.2, 0.3, 0.54, 0.55, 0.74];
-/** 邊咪的字跟著拉了多少換，只跟那時候的手比。 */
-const sideFrom = (from: number, to: number) => pulls.filter((pull) => pull >= from && pull < to).flatMap((pull) => sidePicture('side', STACK_RIGHT, pull));
 const PICTURES: Record<HintKind, Point[]> = {
   slide,
   // 收攏時橫拉的手還在淡出
   last: [...last, ...slide],
-  side: [],
+  side: pulls.flatMap((pull) => sidePicture('side', STACK_RIGHT, pull)),
   // 一換咪法字就先變，右手還在換
   corner: pulls.flatMap((from) => Array.from({ length: CROSS.nudge / 20 + 1 }, (_, i) => {
     const { grip, stack, pull, right } = crossFrame(i * 20, from);
@@ -81,12 +79,12 @@ const ENTRY: Record<HintKind, Point[]> = {
   side: sidePicture('side', STACK_RIGHT, 0),
   corner: sidePicture('corner', CORNER_STACK_RIGHT, 0.02),
 };
-/** 同一組的字用同一個字級和上緣；shift 是換成這句時手已經往右移多遠。 */
-const TEXTS: Record<HintKind, { text: string; shift: number; over: Point[] }[][]> = {
-  slide: [SLIDE_HINTS.map((text) => ({ text, shift: 0, over: PICTURES.slide }))],
-  last: [[{ text: LAST_HINT, shift: 0, over: PICTURES.last }]],
-  side: [SIDE_HINTS.map(({ text, from }, i) => ({ text, shift: from * SIDE_CARD.length, over: sideFrom(from, SIDE_HINTS[i + 1]?.from ?? 1) }))],
-  corner: [[{ text: CORNER_HINT, shift: 0, over: PICTURES.corner }]],
+/** 同一組的字用同一個字級和上緣。 */
+const TEXTS: Record<HintKind, { text: string; over: Point[] }[][]> = {
+  slide: [SLIDE_HINTS.map((text) => ({ text, over: PICTURES.slide }))],
+  last: [[LAST_HINT, ...SLIDE_HINTS].map((text) => ({ text, over: PICTURES.last }))],
+  side: [[{ text: sideHint(), over: PICTURES.side }]],
+  corner: [[{ text: CORNER_HINT, over: PICTURES.corner }]],
 };
 
 /** 手機的中文字型行高不一樣：桌機約 1.1 倍字級，Android 約 1.27，iPhone 約 1.4。 */
@@ -107,9 +105,7 @@ describe('the box behind the hint', () => {
       const offset = (gameHeightFor(width, height) - 1280) / 2;
       for (const font of FONTS) {
         for (const group of TEXTS[kind]) {
-          // 橫式往下咪跟往右咪共用字級和上緣，換咪法時字才不會跳
-          const fitted = kind === 'last' ? TEXTS.slide[0]! : group;
-          const { size, top } = fitHint(kind, (each) => fitted.map(({ text, shift }) => ({ ...measured(text, font, each), shift })), offset);
+          const { size, top } = fitHint(kind, (each) => group.map(({ text }) => measured(text, font, each)), offset);
           // 看得清楚：390 寬的手機上至少 18px
           expect((size * 390) / 720).toBeGreaterThanOrEqual(18);
           for (const { text, over } of group) {
@@ -130,7 +126,7 @@ describe('the box behind the hint', () => {
           const [aw, ah] = area.way === 'down' ? [thick, long] : [long, thick];
           expect(area.way).toBe(kind === 'last' ? 'down' : 'right');
           expect(thick, `${font}`).toBeGreaterThanOrEqual(32);
-          expect(long).toBeGreaterThanOrEqual(120);
+          expect(long).toBeGreaterThanOrEqual(140);
           expect(area.x - aw / 2).toBeGreaterThanOrEqual(0);
           expect(area.x + aw / 2).toBeLessThanOrEqual(720);
           expect(area.y - ah / 2).toBeGreaterThanOrEqual(top + h + 4);
@@ -143,7 +139,7 @@ describe('the box behind the hint', () => {
 
   it('keeps the usual sizes when there is room, 28 px in the side squeeze on a 390 x 844 phone', () => {
     const offset = (gameHeightFor(390, 844) - 1280) / 2;
-    const size = (kind: HintKind) => fitHint(kind, (each) => TEXTS[kind][0]!.map(({ text, shift }) => ({ ...measured(text, 1.27, each), shift })), offset).size;
+    const size = (kind: HintKind) => fitHint(kind, (each) => TEXTS[kind][0]!.map(({ text }) => measured(text, 1.27, each)), offset).size;
     expect([size('slide'), size('last'), size('side'), size('corner')]).toEqual([44, 44, 52, 52]);
   });
 

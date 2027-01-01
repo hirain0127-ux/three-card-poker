@@ -7,7 +7,6 @@ import {
   createSideState,
   dragSide,
   openSide,
-  sidePhase,
   tickSide,
   type SideOpening,
   type SideState,
@@ -123,7 +122,7 @@ export class SideLast {
     this.stack = STACK_RIGHT;
     this.pull = 0;
     this.setGrip('side');
-    this.onHint(sideHint('sides'), 'side');
+    this.onHint(sideHint(), 'side');
     // 第三張這時整張蓋著，轉過來看不見
     images[0]!.setRotation(Math.PI);
     images.forEach((_image, index) => {
@@ -251,7 +250,6 @@ export class SideLast {
   private layout(): void {
     this.pull = this.state.pull;
     this.draw();
-    this.onHint(sideHint(sidePhase(this.state)), 'side');
   }
 
   /** 照 stack、pull 把牌、遮片、手都擺好。right 是右手離開牌的距離和轉角，down 是整組往下的距離。 */
