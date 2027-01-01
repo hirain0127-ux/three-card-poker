@@ -20,7 +20,7 @@ from hand_geometry import prepare
 from material import body_colour
 from new_hands import make
 from old_poses import unify
-from settle import settle
+from settle import match_tones, settle
 from themes import THEMES
 
 HANDS = ('side-right', 'corner-right', 'side-left')
@@ -59,11 +59,10 @@ def theme(args):
     files = {'slide': ['slide'], 'landscape': ['landscape'], 'side-left': ['side-left'],
              'side-right': ['side-right-back', 'side-right-front'], 'corner-right': ['corner-right-back', 'corner-right-front']}
     new.update(slide=slide, landscape=more_holes(name, slide, same_back(name, slide, land)))
-    # The template is settled already; armour has so many dark joints that its median says nothing about the plates.
-    if name != 'doraemon' and THEMES[name].get('draw') != 'armour':
+    if name != 'doraemon':  # the template is settled already
         lead = THEMES[name]['lead']
         body = body_colour({'slide': slide[:1280], 'landscape': land}[lead], lead, THEMES[name].get('toned'))
-        done = settle({p: [new[f] for f in fs] for p, fs in files.items()}, lead, body)
+        done = (match_tones if THEMES[name].get('draw') == 'armour' else settle)({p: [new[f] for f in fs] for p, fs in files.items()}, lead, body)
         new = {f: layer for p, fs in files.items() for f, layer in zip(fs, done[p])}
     for f, layer in new.items():
         img = tidy(layer)

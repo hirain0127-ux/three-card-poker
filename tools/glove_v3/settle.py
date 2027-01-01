@@ -68,3 +68,57 @@ def settle(pictures, lead, body):
             layers = fixed
         out[p] = layers
     return out
+
+
+def curve(layers, pose, body, at):
+    """Light at the given percentiles over the glove's body, and its colour there."""
+    a = stack(layers)
+    if pose in LAST_ROW:
+        a[LAST_ROW[pose]:, :, 3] = 0
+    L = to_lab(a)
+    low = np.dstack([G(L[..., i], 2.5) for i in range(3)])
+    m = (body_weight(low, body) > .6) & (cv2.erode((a[..., 3] > 250).astype(np.uint8), np.ones((9, 9))) > 0)
+    x = L[..., 0][m]
+    q = np.maximum.accumulate(np.percentile(x, at)) + np.arange(len(at)) * 1e-3
+    ab = [np.median(L[m][np.abs(x - v) < max(1.5, v * .08)][:, 1:], 0) for v in q]
+    return q, np.array(ab)
+
+
+def match_tones(pictures, lead, body):
+    """Polished plates: the whole range from shade to shine follows the lead, not just the middle."""
+    at = [1, 4, 10, 20, 30, 40, 50, 60, 70, 80, 88, 94, 98, 99.5]
+    goal, colour = curve(pictures[lead], lead, body, at)
+    out = {lead: pictures[lead]}
+    for p, layers in pictures.items():
+        if p == lead:
+            continue
+        for _ in range(3):
+            own, tint = curve(layers, p, body, at)
+            fixed = []
+            for a in layers:
+                L = to_lab(a)
+                low = np.dstack([G(L[..., i], 2.5) for i in range(3)])
+                w = body_weight(low, body) * (a[..., 3] > 0)
+                if p in LAST_ROW:
+                    w = w * np.clip((LAST_ROW[p] + 60 - np.arange(w.shape[0])) / 60, 0, 1)[:, None]
+                w = G(w.astype(np.float32), 1.5)
+                x = G(L[..., 0], 4)
+                f = np.clip(np.interp(x, own, goal) / np.maximum(np.interp(x, own, own), 1), .4, 1.)  # a broad plate must not burn out
+                ab = np.stack([L[..., 1 + i] * np.clip(np.interp(x, own, colour[:, i]) / np.maximum(np.interp(x, own, tint[:, i]), 1), .4, 1.8) for i in (0, 1)], -1)
+                new = np.dstack([np.clip(L[..., 0] * f, 0, 99.5), ab])
+                w = w[..., None]
+                fixed.append(np.dstack([to_rgb(L * (1 - w) + new * w), a[..., 3:]]).clip(0, 255).astype(np.float32))
+            layers = fixed
+        for _ in range(3):  # what is left over the middle
+            f = np.float32(measure(lead, pictures[lead], body)['lab'] / measure(p, layers, body)['lab'])
+            fixed = []
+            for a in layers:
+                L = to_lab(a)
+                w = body_weight(np.dstack([G(L[..., i], 2.5) for i in range(3)]), body) * (a[..., 3] > 0)
+                if p in LAST_ROW:
+                    w = w * np.clip((LAST_ROW[p] + 60 - np.arange(w.shape[0])) / 60, 0, 1)[:, None]
+                w = G(w.astype(np.float32), 1.5)[..., None]
+                fixed.append(np.dstack([to_rgb(L * (1 + w * (f - 1))), a[..., 3:]]).clip(0, 255).astype(np.float32))
+            layers = fixed
+        out[p] = layers
+    return out

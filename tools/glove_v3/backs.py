@@ -11,10 +11,13 @@ from material import body_colour, leather_sources
 from new_hands import cached_cover, emblem_cut, scale_lab, strip, lay_emblem
 from old_poses import SCALE, area, body_weight, to_lab, to_rgb
 from patterns import STRAPS_SLIDE, lay
+from settle import SHOWN
 from themes import THEMES
 
 # 往右咪's hand -> each hand of 橫咪: where its point (200, 1000) lands, and how far it is turned.
 TO = {'left': (275, 830), 'right': (728, 790)}
+# Half the width of 往右咪's straps, as measured on its picture (one per STRAPS_SLIDE).
+STRAP_WIDE = (35, 35, 44, 40)
 TURN, SIZE = np.radians(20), .85
 
 # What to take off: outlines drawn by hand, and zones where everything that is not plain glove goes.
@@ -23,16 +26,20 @@ OFF = {
                             [(255, 718), (266, 735), (250, 790), (262, 840), (272, 885), (258, 905), (240, 965), (195, 930), (168, 870), (172, 790), (190, 750)]],
                     zones=[[(40, 690), (440, 680), (475, 880), (500, 918), (380, 938), (300, 968), (262, 995), (225, 965), (150, 880)],
                            [(555, 650), (720, 630), (720, 868), (600, 905), (585, 880), (555, 760)]]),
-    'snoopy': dict(shapes=[], nudge=(34, -12), zones=[[(95, 690), (385, 690), (375, 895), (265, 915), (190, 915), (95, 780)], [(560, 585), (720, 585), (720, 835), (585, 845)]]),
+    # The picture ends at x = 718: the whole face has to fit between the hand's edge and there.
+    'snoopy': dict(shapes=[], nudge=(34, -12), right=((671, 735), np.radians(4), .74), zones=[[(95, 690), (385, 690), (375, 895), (265, 915), (190, 915), (95, 780)], [(560, 585), (720, 585), (720, 835), (585, 845)]]),
     'tmnt': dict(shapes=[], nudge=(-26, -22), shaded=True, zones=[[(0, 500), (300, 500), (480, 700), (480, 868), (400, 880), (300, 900), (236, 940), (0, 760)],
                                               [(500, 360), (720, 360), (720, 812), (640, 838), (572, 872), (500, 800)]]),
 }
 
 
 def matrix(hand, theme):
-    u = np.array([np.cos(TURN), -np.sin(TURN)]) * SIZE
-    v = np.array([np.sin(TURN), np.cos(TURN)]) * SIZE
-    o = np.array(TO[hand]) + OFF[theme].get('nudge', (0, 0)) - u * 200 - v * 1000
+    to, turn, size = np.array(TO[hand]) + OFF[theme].get('nudge', (0, 0)), TURN, SIZE
+    if hand in OFF[theme]:
+        to, turn, size = OFF[theme][hand]
+    u = np.array([np.cos(turn), -np.sin(turn)]) * size
+    v = np.array([np.sin(turn), np.cos(turn)]) * size
+    o = np.array(to) - u * 200 - v * 1000
     return np.float32([[u[0], v[0], o[0]], [u[1], v[1], o[1]]])
 
 
@@ -102,7 +109,8 @@ def same_back(theme, slide, land):
             keep, lit = [cv2.resize(v.astype(np.float32), (W * Z, H * Z), interpolation=cv2.INTER_LINEAR) for v in (here, lit)]
             for i, p in enumerate(STRAPS_SLIDE):
                 q = [tuple(M @ [x, y, 1]) for x, y in p]
-                big = lay(big, tex, q, 28, 24 / 28, start=i * 70, light=lit, mask=keep, mirror=i % 2)
+                half = STRAP_WIDE[i] / SHOWN['landscape']
+                big = lay(big, tex, q, half, 24 / half, start=i * 70, light=lit, mask=keep, mirror=i % 2)
             new = cv2.resize(big.astype(np.float32), (W, H), interpolation=cv2.INTER_AREA)
             lab = np.where(here[..., None] > 0, new, lab)
         else:
