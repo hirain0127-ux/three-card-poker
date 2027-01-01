@@ -9,7 +9,7 @@ import {
   indexNumberBox,
   indexSuitBox,
 } from '../ui/cardArt/cardLayout';
-import type { SideBox, SideFace, SideMark } from './core';
+import { turnedFace, type SideBox, type SideFace, type SideMark } from './core';
 
 /** 牌緣透明的一圈加上圓角。 */
 const CORNER_RADIUS = 36;
@@ -37,7 +37,24 @@ function marksOf({ rank, suit }: Card): SideMark[] {
   }));
 }
 
+/**
+ * 邊咪時要不要把牌轉 180 度放（決策者 2027-01-01 18:15）。
+ * 邊咪從牌底往牌頂露出；中間的花色偏牌頂的話會太晚出現，轉過來才會先看到那一顆，再猜是 7 還是 8。
+ * 照牌面排版判斷，目前只有 7 符合；各點數的檢查見 docs/side-squeeze.md。
+ */
+export function turnsForSide({ rank }: Card): boolean {
+  const middles = (PIPS[rank] ?? []).filter(({ x }) => x === FACE_WIDTH / 2);
+  const lean = middles.reduce((sum, { y }) => sum + y - FACE_HEIGHT / 2, 0);
+  return lean < -1;
+}
+
+/** 邊咪時這張牌擺出來的樣子，該轉的已經轉好。 */
 export function sideFace(card: Card): SideFace {
+  const face = uprightFace(card);
+  return turnsForSide(card) ? turnedFace(face) : face;
+}
+
+function uprightFace(card: Card): SideFace {
   const number = indexNumberBox(card.rank);
   const suit = indexSuitBox(card.suit);
   const near: SideBox = {

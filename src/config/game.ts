@@ -117,6 +117,12 @@ export const SQUEEZE_EDGE_INSET = 1.5 / 750;
 /** 第三張左側最多露出的牌寬比例，中間的大花色仍被上一張擋住。 */
 export const SQUEEZE_MAX_PEEK_RATIO = 0.144;
 
+/**
+ * 往右咪的行程倍率（決策者 2027-01-01 18:15：右拉的行程再長一點）。
+ * 第一張最遠拉到 (INDEX + MAX_PEEK) × 這個倍率；多出來的距離讓第二張多露一些，第三張露出的上限不變，只是更晚到。
+ */
+export const SQUEEZE_TRAVEL = 1.4;
+
 /** 卡點停頓時間。 */
 export const SQUEEZE_CATCH_PAUSE_MS = 150;
 
