@@ -87,6 +87,7 @@ class FakeScene {
 }
 
 const SIDE_ROTATION = -Math.PI / 2;
+const EVERY_RANK = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] as const;
 
 let now = 0;
 beforeEach(() => {
@@ -392,9 +393,12 @@ describe('changing the way the last card is squeezed', () => {
     expect([first, second, third].map(({ x, y }) => [x, y])).toEqual([[0, 0], [0, 0], [0, 0]]);
   });
 
-  it('turns the 7 round only in the side squeeze, out of sight, and back on the way to the table', () => {
-    const { seeSecond, next, scene, doubleTap, press, move, third, first, second, layer } = setup(undefined, true, { rank: 7, suit: 's' });
+  // 決策者 2027-01-01 20:09：所有牌都轉
+  it.each(EVERY_RANK)('turns a third card of rank %i round only in the side squeeze, out of sight, and back on the way to the table', (rank) => {
+    const { seeSecond, next, scene, doubleTap, press, move, third, first, second, layer } = setup(undefined, true, { rank, suit: 's' });
+    expect(third.rotation).toBe(0);
     seeSecond();
+    expect(third.rotation).toBe(0);
     next();
     expect(third.rotation).toBe(0);
     doubleTap();
@@ -415,12 +419,6 @@ describe('changing the way the last card is squeezed', () => {
     scene.openAll();
     const back = scene.tweened.find(({ targets }) => (targets as unknown) === third) as unknown as { rotation: number };
     expect(back.rotation).toBe(0);
-  });
-
-  it('leaves an 8 the way it was dealt', () => {
-    const { enterLast, third } = setup();
-    enterLast();
-    expect(third.rotation).toBe(0);
   });
 
   it('covers the third card before the hands let go of its corner', () => {
@@ -712,8 +710,8 @@ describe('the corner squeeze', () => {
     expect(table.onDone).toHaveBeenCalledTimes(1);
   });
 
-  it('turns the 7 back while it is covered, and starts the next hand in the slide', () => {
-    const table = setup(undefined, true, { rank: 7, suit: 's' });
+  it.each(EVERY_RANK)('turns a third card of rank %i back while it is covered, and starts the next hand in the slide', (rank) => {
+    const table = setup(undefined, true, { rank, suit: 's' });
     table.enterLast();
     now += 1000;
     expect(Math.abs(table.third.rotation)).toBeCloseTo(Math.PI, 6);

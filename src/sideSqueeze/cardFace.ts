@@ -38,20 +38,12 @@ function marksOf({ rank, suit }: Card): SideMark[] {
 }
 
 /**
- * 邊咪時要不要把牌轉 180 度放（決策者 2027-01-01 18:15）。
- * 邊咪從牌底往牌頂露出；中間的花色偏牌頂的話會太晚出現，轉過來才會先看到那一顆，再猜是 7 還是 8。
- * 照牌面排版判斷，目前只有 7 符合；各點數的檢查見 docs/side-squeeze.md。
+ * 邊咪時這張牌擺出來的樣子：所有牌一律轉 180 度，只在邊咪（決策者 2027-01-01 20:09）。
+ * 邊咪從牌底往牌頂露出。7 單獨那顆偏牌頂，轉過來才會先看到它，再猜是 7 還是 8；
+ * 其他牌跟 7 同一個方向。各點數的實測見 docs/side-squeeze.md。
  */
-export function turnsForSide({ rank }: Card): boolean {
-  const middles = (PIPS[rank] ?? []).filter(({ x }) => x === FACE_WIDTH / 2);
-  const lean = middles.reduce((sum, { y }) => sum + y - FACE_HEIGHT / 2, 0);
-  return lean < -1;
-}
-
-/** 邊咪時這張牌擺出來的樣子，該轉的已經轉好。 */
 export function sideFace(card: Card): SideFace {
-  const face = uprightFace(card);
-  return turnsForSide(card) ? turnedFace(face) : face;
+  return turnedFace(uprightFace(card));
 }
 
 /** 這張牌正著擺的樣子；咪角用。 */

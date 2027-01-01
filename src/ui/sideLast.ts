@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { hbSqueezeHandsMode } from '../../casino-integration/pokerOriginal/hbStorage';
 import type { Card } from '../rules/cards';
-import { sideFace, turnsForSide, uprightFace } from '../sideSqueeze/cardFace';
+import { sideFace, uprightFace } from '../sideSqueeze/cardFace';
 import {
   cornerShown,
   createSideState,
@@ -124,7 +124,7 @@ export class SideLast {
     this.setGrip('side');
     this.onHint(sideHint('sides'), 'side');
     // 第三張這時整張蓋著，轉過來看不見
-    images[0]!.setRotation(turnsForSide(card) ? Math.PI : 0);
+    images[0]!.setRotation(Math.PI);
     images.forEach((_image, index) => {
       const { x, y } = this.restOf(index);
       this.place(index, x, y);

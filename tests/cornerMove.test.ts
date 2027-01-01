@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GAME_WIDTH } from '../src/config/game';
 import { RANKS, SUITS } from '../src/rules/cards';
 import { sideFace, uprightFace } from '../src/sideSqueeze/cardFace';
+import { turnedFace } from '../src/sideSqueeze/core';
 import { DEFAULT_CORNER_CONFIG, dragCorner } from '../src/sideSqueeze/corner';
 import { CROSS, crossFrame } from '../src/ui/cornerMove';
 import { CARD_EDGE, CORNER_STACK_RIGHT, HAND_ART, SIDE_CARD, STACK_RIGHT, leftHandAt, middlePatch, rightHandAt, sidePose } from '../src/ui/sideLayout';
@@ -105,7 +106,7 @@ describe('what the corner squeeze shows', () => {
     }
   });
 
-  it('leaves the faces used by the side squeeze alone', () => {
-    expect(uprightFace({ rank: 8, suit: 's' })).toEqual(sideFace({ rank: 8, suit: 's' }));
+  it('has the card upright again, not turned round as in the side squeeze', () => {
+    expect(turnedFace(uprightFace({ rank: 8, suit: 's' }))).toEqual(sideFace({ rank: 8, suit: 's' }));
   });
 });
