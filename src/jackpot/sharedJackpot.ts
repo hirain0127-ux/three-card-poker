@@ -4,6 +4,7 @@ import {
   JACKPOT_SEED,
   JACKPOT_STORAGE_KEY,
 } from '../config/game';
+import { hbStorage } from '../../casino-integration/pokerOriginal/hbStorage';
 
 export interface JackpotLastWin {
   game: string;
@@ -32,20 +33,10 @@ export interface JackpotWinInput {
   resetPool: boolean;
 }
 
-const memoryFallback = new Map<string, string>();
-
+// HB Casino Club: the shared pool lives on the server, fed by both
+// tables and everyone in the club (see ../../hbStorage.ts).
 function defaultStorage(): StorageLike {
-  if (typeof localStorage !== 'undefined') {
-    return localStorage;
-  }
-  return {
-    getItem(key) {
-      return memoryFallback.get(key) ?? null;
-    },
-    setItem(key, value) {
-      memoryFallback.set(key, value);
-    },
-  };
+  return hbStorage;
 }
 
 export function createDefaultJackpotState(

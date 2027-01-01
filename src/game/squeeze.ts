@@ -15,7 +15,7 @@ import { FACE_WIDTH, indexNumberBox } from '../ui/cardArt/cardLayout';
  * first：只有第一張在動，露出第二張。
  * catch：第二張的角標被第一張逐步讓出，數字露出左邊約 65% 時短暫卡住。
  * second：第二張跟著動，露出第三張；第二張的數字同時慢慢開到完整。
- * done：咪牌結束。
+ * done：瞇牌結束。
  */
 export type SqueezeStage = 'first' | 'catch' | 'second' | 'done';
 

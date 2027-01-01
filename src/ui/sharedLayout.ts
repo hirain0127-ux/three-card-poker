@@ -1,6 +1,14 @@
 /**
  * 兩個遊戲（Ultimate Texas Hold'em、Three Card Poker）共用的下方版面與結算樣式。
- * 數值要一模一樣；改這裡時另一邊也要跟著改。
+ * 相對間距要一模一樣；改間距時另一邊也要跟著改。
+ *
+ * HB Casino Club 內 Three Card Poker 的下方整組（籌碼盤、餘額框、
+ * 清除／開始／重複下注按鈕列、收回浮字）比原版整體上移 88 單位
+ * （2026-12-31）：原版按鈕底邊離舞台底只有 28 單位（手機上約
+ * 14px），21:9 手機的系統導覽列直接壓住按鈕列。上移後按鈕底邊
+ * 離底 116 單位（360px 寬約 58px、393px 寬約 63px），預留導覽
+ * 安全距離，首屏可按不用滑動；整組一起移，彼此間距不變，玩法、
+ * 籌碼與 JP 都不動。Ultimate Texas Hold'em 那份維持原值不跟移。
  *
  * 單位：舞台寬固定為 720，1 單位 = 畫面寬的 1/720。
  * 直向位置一律從舞台底邊往上量，所以舞台高度不同時下方仍然一致。
@@ -9,7 +17,7 @@ export const SHARED_FOOTER = {
   /** 三顆籌碼在右下直排，由上到下 100、500、1000。 */
   chips: {
     x: 638,
-    fromBottom: [396, 280, 164],
+    fromBottom: [484, 368, 252],
     /** 貼圖顯示尺寸，可見圓盤為其 0.875 倍。 */
     size: 88,
     selectedSize: 104,
@@ -18,7 +26,7 @@ export const SHARED_FOOTER = {
     glow: { radius: 50, fill: 0xffe082, fillAlpha: 0.26, stroke: 0xfff3bf, strokeWidth: 4, strokeAlpha: 0.95 },
   },
   /** 每顆按鈕同寬，不管兩顆或三顆都整組置中。 */
-  buttons: { fromBottom: 60, w: 184, h: 64, gap: 14, fontSize: 24 },
+  buttons: { fromBottom: 148, w: 184, h: 64, gap: 14, fontSize: 24 },
   /** 某一格換成另一顆按鈕後，這段時間內按下的都不算，免得連按一次跳兩步（決策者 2026-12-30 17:58）。 */
   buttonSwapGuardMs: 300,
 } as const;
@@ -58,7 +66,7 @@ export const SHARED_SETTLE = {
  */
 export const SHARED_BALANCE = {
   x: 143,
-  fromBottom: 120,
+  fromBottom: 208,
   w: 214,
   h: 44,
   radius: 12,
@@ -121,7 +129,7 @@ export const SHARED_COLLECT = {
   /** 開始收的同時，注區旁的「+金額」「平手」與輸的小紅字一起淡出多久；全輸沒得收時也停 pauseMs 後淡出。 */
   labelFadeMs: 300,
   /** 框上方的「+收回總額」：開始收就浮出，數字加完後淡出。底色與籌碼框相同、沒有框線。 */
-  float: { x: 143, fromBottom: 172, fontSize: 38, color: '#ffe082', stroke: '#1c0a0c', strokeWidth: 8, h: 44, padX: 16, rise: 16, popMs: 200, fadeMs: 200 },
+  float: { x: 143, fromBottom: 260, fontSize: 38, color: '#ffe082', stroke: '#1c0a0c', strokeWidth: 8, h: 44, padX: 16, rise: 16, popMs: 200, fadeMs: 200 },
 } as const;
 
 /**
@@ -140,12 +148,12 @@ export const SHARED_JP_CELEBRATION = {
   amount: { y: 26, fontSize: 96, maxW: 520, top: '#fffbe0', bottom: '#ffc72e', stroke: '#4a0610', strokeW: 12, countMs: 1400, popScale: 1.22, popMs: 180 },
   button: { text: '確認', y: 172, w: 300, h: 92, radius: 46, top: '#fff0a8', bottom: '#f0a500', border: '#fffbe0', borderW: 4, fontSize: 40, color: '#7a0c18', pulse: 1.05, pulseMs: 620 },
   /** 面板背後旋轉的光芒。 */
-  rays: { radius: 620, count: 14, color: '255,214,102', alpha: 0.7, turnMs: 24000 },
+  rays: { radius: 620, count: 14, color: '255,214,102', alpha: 0.7, turnMs: 15000 },
   /** 每 everyMs 開一朵，照 spots 輪流；x、y 為舞台寬高的比例，都在面板外圍。 */
   fireworks: {
-    everyMs: 260,
-    perBurst: 24,
-    maxAlive: 100,
+    everyMs: 200,
+    perBurst: 36,
+    maxAlive: 260,
     spots: [
       { x: 0.2, y: 0.16 },
       { x: 0.82, y: 0.72 },
@@ -158,7 +166,7 @@ export const SHARED_JP_CELEBRATION = {
     spark: { size: 28, lifeMs: 900, speedMin: 90, speedMax: 340, gravity: 170, alpha: 0.95, endScale: 0.3 },
   },
   /** 彩帶從上緣飄下來；與煙火合計最多 150 顆。 */
-  confetti: { everyMs: 95, maxAlive: 50, w: 12, h: 20, lifeMs: 4600, speedMin: 260, speedMax: 420, drift: 60, spin: 260, colors: [0xffd54f, 0xff5252, 0xfff8e1, 0xffab40, 0xf48fb1] },
+  confetti: { everyMs: 55, maxAlive: 90, w: 12, h: 20, lifeMs: 4600, speedMin: 260, speedMax: 420, drift: 60, spin: 260, colors: [0xffd54f, 0xff5252, 0xfff8e1, 0xffab40, 0xf48fb1] },
 } as const;
 
 /** 一排 count 顆按鈕的中心 x。 */
@@ -187,9 +195,9 @@ export const SHARED_JP_LAMP = {
  */
 export const SHARED_GESTURE = {
   /** 兩下按下的時間最多隔多久、最多離多遠；一下按住超過 ms 也不算。 */
-  doubleTap: { ms: 350, radius: 60 },
+  doubleTap: { ms: 450, radius: 90 },
   /** 往上至少滑多遠、直向至少是橫向的幾倍、從按下到放開最多多久；放開時才判定。 */
-  swipeUp: { minUp: 120, steep: 2, maxMs: 700 },
+  swipeUp: { minUp: 90, steep: 1.5, maxMs: 900 },
   /** 手指離按下的點超過這個距離就是滑動，不算點擊。 */
   moveTolerance: 24,
   /** 押注區外多留這一圈也不算空白處，免得想點押注區卻點歪。 */

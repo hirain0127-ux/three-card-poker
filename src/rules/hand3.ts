@@ -34,7 +34,7 @@ function sortedRanksDesc(cards: readonly Card[]): number[] {
 }
 
 function isFlush(cards: readonly Card[]): boolean {
-  return cards.every((card) => card.suit === cards[0].suit);
+  return cards.every((card) => card.suit === cards[0]?.suit);
 }
 
 /** 回傳順子高張；A-2-3 視為 3 高，Q-K-A 視為 A 高。不是順子則回傳 null。 */
@@ -43,11 +43,12 @@ export function straightHigh3(cards: readonly Card[]): number | null {
   if (ranks.length !== 3) {
     return null;
   }
-  if (ranks[0] === 2 && ranks[1] === 3 && ranks[2] === 14) {
+  const [low = 0, mid = 0, high = 0] = ranks;
+  if (low === 2 && mid === 3 && high === 14) {
     return 3;
   }
-  if (ranks[1] === ranks[0] + 1 && ranks[2] === ranks[1] + 1) {
-    return ranks[2];
+  if (mid === low + 1 && high === mid + 1) {
+    return high;
   }
   return null;
 }
@@ -73,7 +74,7 @@ export function evaluateHand3(cards: readonly Card[]): Hand3 {
     ranks = [straightHigh];
   } else if ([...counts.values()].includes(3)) {
     category = 'threeOfAKind';
-    ranks = [ranksDesc[0]];
+    ranks = [ranksDesc[0] ?? 0];
   } else if (straightHigh !== null) {
     category = 'straight';
     ranks = [straightHigh];

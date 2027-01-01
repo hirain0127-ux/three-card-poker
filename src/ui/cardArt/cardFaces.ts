@@ -4,6 +4,7 @@
  * 不依賴 Phaser，其他撲克遊戲可以連同 public/cards/ 一起複製使用（清單見 README）。
  */
 import type { Card, Rank, Suit } from '../../rules/cards';
+import { COURT_SVG_URLS } from '../../../casino-integration/pokerOriginal/cardAssets';
 import { drawAceOfSpades } from './aceOfSpades';
 import {
   COURT_FRAME,
@@ -68,20 +69,27 @@ export function prepareCardSvg(source: string): string {
     .replace(/#[0-9a-f]{6}\b/gi, printColor)
     .replace(/<svg\b[^>]*>/, (tag) =>
       tag
-        .replace(/\swidth="[^"]*"/, ` width="${SOURCE_WIDTH * 3}"`)
-        .replace(/\sheight="[^"]*"/, ` height="${SOURCE_HEIGHT * 3}" viewBox="0 0 ${SOURCE_WIDTH} ${SOURCE_HEIGHT}" fill="${CARD_BLACK}"`),
+        // 2x raster (was 3x): twelve court images stay decoded for
+        // the whole session in each table; 720x1080 still covers
+        // the large-card draw, at under half the memory.
+        .replace(/\swidth="[^"]*"/, ` width="${SOURCE_WIDTH * 2}"`)
+        .replace(/\sheight="[^"]*"/, ` height="${SOURCE_HEIGHT * 2}" viewBox="0 0 ${SOURCE_WIDTH} ${SOURCE_HEIGHT}" fill="${CARD_BLACK}"`),
     );
 }
 
 const faces = new Map<string, HTMLImageElement>();
 
 /** 開局前載入人頭牌。任何一張失敗就丟出錯誤，不讓牌局出現空白牌。 */
-export async function loadCardFaces(cards: readonly Card[], base = 'cards/'): Promise<void> {
+export async function loadCardFaces(cards: readonly Card[]): Promise<void> {
   await Promise.all(
     cards.map(async (card) => {
       const file = cardFaceFile(card);
       if (file && !faces.has(file)) {
-        faces.set(file, await loadFace(base + file));
+        const url = COURT_SVG_URLS[file];
+        if (!url) {
+          throw new Error(`牌面載入失敗：${file}`);
+        }
+        faces.set(file, await loadFace(url));
       }
     }),
   );

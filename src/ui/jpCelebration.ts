@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { SHARED_JP_CELEBRATION } from './sharedLayout';
+import { startJpCelebrationSound } from '../../casino-integration/audio';
 
 const FONT = 'Georgia, "Times New Roman", serif';
 /** 貼圖用兩倍解析度畫，高解析度螢幕上邊緣才不會糊。 */
@@ -116,6 +117,33 @@ function confettiTexture(scene: Phaser.Scene): string {
   });
 }
 
+/** 金幣（slot game 中獎的金幣雨）：金色圓幣，內圈刻星。 */
+function coinTexture(scene: Phaser.Scene): string {
+  return texture(scene, 'jp-win-coin', 72, 72, (ctx) => {
+    const face = ctx.createRadialGradient(28, 26, 4, 36, 36, 34);
+    face.addColorStop(0, '#fff3b0');
+    face.addColorStop(0.55, '#ffd54f');
+    face.addColorStop(1, '#e09a00');
+    ctx.fillStyle = face;
+    ctx.beginPath();
+    ctx.arc(36, 36, 33, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#b8860b';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(184,134,11,0.75)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(36, 36, 24, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#b8860b';
+    ctx.font = 'bold 30px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('★', 36, 38);
+  });
+}
+
 const amountText = (value: number): string => Math.round(value).toLocaleString('zh-TW');
 
 /**
@@ -178,6 +206,38 @@ export function showJpCelebration(scene: Phaser.Scene, { stage, hand, amount, ca
         maxAliveParticles: confetti.maxAlive,
       }),
     );
+
+    // 煙火火箭（2027-01-01 slot game 式慶祝）：從畫面下方升起，
+    // 拖著火花，到頂炸開一整朵，跟定點煙火輪流放。
+    const launchRocket = (): void => {
+      const fromX = stage.w * (0.14 + Math.random() * 0.72);
+      const topY = stage.h * (0.08 + Math.random() * 0.24);
+      const rocket = scene.add
+        .image(fromX, stage.h + 30, sparkTexture(scene))
+        .setScale(1.7)
+        .setTint(0xffe082);
+      layer.add(rocket);
+      let trailAt = 0;
+      animate(rocket, {
+        y: topY,
+        x: fromX + (Math.random() * 90 - 45),
+        duration: 560 + Math.random() * 220,
+        ease: 'Quad.easeOut',
+        onUpdate: () => {
+          const now = scene.time.now;
+          if (now - trailAt > 34) {
+            trailAt = now;
+            sparks.emitParticleAt(rocket.x, rocket.y + 14, 2);
+          }
+        },
+        onComplete: () => {
+          sparks.explode(46, rocket.x, rocket.y);
+          rocket.destroy();
+        },
+      });
+    };
+    launchRocket();
+    timers.push(scene.time.addEvent({ delay: 540, loop: true, callback: launchRocket }));
   }
 
   const text = (x: number, y: number, value: string, fontSize: number, color: string): Phaser.GameObjects.Text =>
@@ -204,12 +264,84 @@ export function showJpCelebration(scene: Phaser.Scene, { stage, hand, amount, ca
   ]);
   layer.add(board);
 
+  if (!calm) {
+    // 面板外框一圈跑馬燈泡（slot machine 中獎燈）：兩組交替閃。
+    const bulbColors = [0xffe082, 0xff8a65, 0x8fdcff, 0xf48fb1];
+    const bulbs: Phaser.GameObjects.Image[] = [];
+    const bw = panel.w / 2 + 16;
+    const bh = panel.h / 2 + 16;
+    const perSide = 13;
+    for (let i = 0; i < perSide; i += 1) {
+      const fx = -bw + (2 * bw * i) / (perSide - 1);
+      bulbs.push(scene.add.image(fx, -bh, sparkTexture(scene)));
+      bulbs.push(scene.add.image(fx, bh, sparkTexture(scene)));
+    }
+    const perColumn = 9;
+    for (let i = 1; i < perColumn - 1; i += 1) {
+      const fy = -bh + (2 * bh * i) / (perColumn - 1);
+      bulbs.push(scene.add.image(-bw, fy, sparkTexture(scene)));
+      bulbs.push(scene.add.image(bw, fy, sparkTexture(scene)));
+    }
+    bulbs.forEach((bulb, i) => {
+      bulb.setScale(1.15).setTint(bulbColors[i % bulbColors.length]!);
+      board.add(bulb);
+      animate(bulb, {
+        alpha: 0.15,
+        scale: 0.8,
+        duration: 260,
+        delay: (i % 2) * 260,
+        ease: 'Sine.easeInOut',
+        yoyo: true,
+        repeat: -1,
+      });
+    });
+
+    // 金幣雨：金幣從上方灑下、翻面、左右輕晃，slot game 中獎的
+    // 經典畫面，灑在面板前方但不擋確認鈕的點擊（圖片不吃點擊）。
+    for (let i = 0; i < 24; i += 1) {
+      const size = 40 + Math.random() * 30;
+      const coin = scene.add
+        .image(Math.random() * stage.w, -70, coinTexture(scene))
+        .setDisplaySize(size, size)
+        .setAlpha(0.96);
+      layer.add(coin);
+      animate(coin, {
+        y: stage.h + 80,
+        duration: 2100 + Math.random() * 1500,
+        delay: Math.random() * 2600,
+        repeat: -1,
+        repeatDelay: Math.random() * 900,
+        ease: 'Quad.easeIn',
+        onRepeat: () => coin.setX(Math.random() * stage.w),
+      });
+      animate(coin, {
+        scaleX: coin.scaleX * 0.18,
+        duration: 240 + Math.random() * 220,
+        ease: 'Sine.easeInOut',
+        yoyo: true,
+        repeat: -1,
+      });
+      animate(coin, {
+        angle: Math.random() * 50 - 25,
+        duration: 700 + Math.random() * 600,
+        ease: 'Sine.easeInOut',
+        yoyo: true,
+        repeat: -1,
+      });
+    }
+  }
+
+  // 慶祝聲（煙火＋fanfare＋滾分滴答＋小楊桃 Jackpaaaaaaat winner（pa 拉長上揚））：
+  // 面板出現就放，按確認或被銷毀就停。calm（減少動態）不放。
+  const stopSound = calm ? null : startJpCelebrationSound();
+
   let open = true;
   const destroy = (): void => {
     if (!open) {
       return;
     }
     open = false;
+    stopSound?.();
     timers.forEach((timer) => timer.remove());
     scene.tweens.killTweensOf(moving);
     layer.destroy(true);

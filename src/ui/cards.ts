@@ -10,9 +10,12 @@ import { PAPER, type Ctx } from './cardArt/pen';
 export const CARD_ASPECT = 2.5 / 3.5;
 export const CARD_UNITS_WIDTH = FACE_WIDTH;
 export const CARD_UNITS_HEIGHT = FACE_HEIGHT;
-/** 咪牌與放大檢視用。 */
-export const CARD_TEX_WIDTH = 900;
-export const CARD_TEX_HEIGHT = 1260;
+/** 瞇牌與放大檢視用。 */
+// 720 wide covers the squeeze card at the club's 1.5 render cap
+// (472 units ≈ 708 device px); 900 only added settlement-peak
+// memory (2026-12-31 crashes).
+export const CARD_TEX_WIDTH = 720;
+export const CARD_TEX_HEIGHT = 1008;
 /** 牌桌上的小牌用，接近實際顯示大小才不會有鋸齒。 */
 export const CARD_SMALL_WIDTH = 360;
 export const CARD_SMALL_HEIGHT = 504;

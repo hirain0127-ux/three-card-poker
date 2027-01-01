@@ -4,9 +4,13 @@ export function shuffle<T>(items: readonly T[], rng: () => number): T[] {
   const next = items.slice();
   for (let i = next.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rng() * (i + 1));
-    const tmp = next[i];
-    next[i] = next[j];
-    next[j] = tmp;
+    const current = next[i];
+    const picked = next[j];
+    if (current === undefined || picked === undefined) {
+      continue;
+    }
+    next[i] = picked;
+    next[j] = current;
   }
   return next;
 }

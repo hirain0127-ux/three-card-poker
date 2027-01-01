@@ -1,11 +1,11 @@
 import { BANKROLL_STORAGE_KEY, STARTING_BANKROLL } from '../config/game';
 import type { StorageLike } from '../jackpot/sharedJackpot';
+import { hbStorage } from '../../casino-integration/pokerOriginal/hbStorage';
 
+// HB Casino Club: the bankroll IS the player's HB籌碼 wallet on the
+// server (see ../../hbStorage.ts), not a localStorage number.
 function defaultStorage(): StorageLike | null {
-  if (typeof localStorage === 'undefined') {
-    return null;
-  }
-  return localStorage;
+  return hbStorage;
 }
 
 export function readBankroll(
