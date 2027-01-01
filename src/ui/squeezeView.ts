@@ -580,7 +580,7 @@ export class SqueezeView {
       return;
     }
     if (this.mode === 'side') {
-      if (this.side.drag(x - this.lastX, now)) {
+      if (this.side.drag(x - this.lastX, now, this.dragStart.x)) {
         vibrate();
       }
       this.lastX = x;

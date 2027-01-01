@@ -1,6 +1,7 @@
 /** 邊咪的擺放位置，只有計算，不碰 Phaser。牌逆時針轉 90 度橫放：牌頂朝左、牌底朝右。 */
-import { DESIGN_OFFSET_Y } from '../config/game';
+import { DESIGN_OFFSET_Y, GAME_WIDTH } from '../config/game';
 import { cornerCover, type SideBox, type SideFace } from '../sideSqueeze/core';
+import { DEFAULT_CORNER_CONFIG } from '../sideSqueeze/corner';
 
 /** 橫拉時的牌寬；牌組縮放以它為準。 */
 const SLIDE_CARD_WIDTH = 472;
@@ -22,12 +23,20 @@ export function pullOf(dx: number): number {
   return (dx * PULL_RATE) / BASE_LENGTH;
 }
 
-/** 咪角要用幾倍的手指距離，拉出的才跟邊咪一樣多（決策者 2027-01-01 21:06）。 */
-const CORNER_FINGER = 3.5;
+/** 咪角從白邊拉到停點，手指要走多少：邊咪拉出一樣多的 7 倍（決策者 2027-01-01 21:17，原本 3.5 倍還太靈敏）。 */
+const CORNER_TRAVEL = DEFAULT_CORNER_CONFIG.stopAt - DEFAULT_CORNER_CONFIG.nudge;
+const CORNER_FINGER = { full: (CORNER_TRAVEL / pullOf(1)) * 7, least: (CORNER_TRAVEL / pullOf(1)) * 3.5 };
+/** 手指最多拉到離畫面右緣這麼近。 */
+const FINGER_MARGIN = 24;
 
-/** 咪角時手指往右移 dx 是多少進度。角標只有一小段，照邊咪的靈敏度手指動一點就全出來了。 */
-export function cornerPullOf(dx: number): number {
-  return pullOf(dx) / CORNER_FINGER;
+/**
+ * 咪角時手指往右移 dx 是多少進度，startX 是這一下從哪裡按下去的。
+ * 右邊放不下整段時，就用放得下的最長距離，一次還是拉得到停點；但不會比 3.5 倍更靈敏。
+ */
+export function cornerPullOf(dx: number, startX: number): number {
+  const room = GAME_WIDTH - FINGER_MARGIN - startX;
+  const finger = Math.min(CORNER_FINGER.full, Math.max(CORNER_FINGER.least, room));
+  return (dx * CORNER_TRAVEL) / finger;
 }
 
 /**
