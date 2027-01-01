@@ -11,6 +11,7 @@ back   whether the two originals agree on the back of the hand, and what was don
 calm   only surface finer than this is pieced over the palm (px, blur radius).
 emblem outline on the slide original of what sits on the back of the hand.
 grain  extra leather grain for the original that is smoother than the lead.
+even   the depth of grain all five pictures are settled to (left out: their median).
 """
 THEMES = {
     'doraemon': dict(back='已核可的模板，不動', emblem=(0, 930, 275, 1145), name='小叮噹', lead='slide', why='紅雙線是決策者定案的指線；沿用 v3c'),
@@ -25,7 +26,7 @@ THEMES = {
     'batman': dict(back='兩組圖案相同，不用改', emblem=[(18, 960), (50, 888), (110, 858), (200, 848), (250, 900), (264, 960), (257, 1040), (235, 1080), (200, 1102), (140, 1112), (60, 1092), (22, 1040)], calm=5, name='蝙蝠俠', lead='slide', why='兩組指套相同；底色以往右咪為準'),
     'ironman': dict(back='反應爐和甲片分法相同，不用改', sleeve=(4, 3), draw='armour', piece=('landscape', [(265, 620), (300, 670), (322, 715)], 44, (42, 136, 14, 90)), name='鋼鐵人', lead='landscape', cap=150, why='橫咪的甲片、銀環和金護腕最完整'),
     'mickey': dict(back='兩組圖案相同，不用改', emblem=(20, 890, 250, 1105), leather=[(195, 546), (243, 537), (303, 597), (344, 643), (388, 728), (404, 772), (285, 775), (262, 757), (226, 704), (204, 651)], calm=2.5, name='米老鼠', lead='landscape', cap=175, why='橫咪是完整的白布手套（圓滾滾的袖口、單一條凸邊）'),
-    'tmnt': dict(back='原圖不同：往右咪的綁帶在手背交叉，橫咪整片纏滿連指根都包住。以往右咪為準：看得到龜皮和交叉綁帶，也能照樣延伸到新手；橫咪另存新版，皮帶和前臂綁帶保留', sleeve=(70, 20), draw='straps', stop=160, toned=[(350, 640), (400, 660), (425, 760), (300, 755), (315, 710)], piece=('slide', [(169, 1018), (254, 972), (344, 920), (429, 880)], 22, (4, 84, 0, 200)), calm=12,
+    'tmnt': dict(even=5.936410427093506, back='原圖不同：往右咪的綁帶在手背交叉，橫咪整片纏滿連指根都包住。以往右咪為準：看得到龜皮和交叉綁帶，也能照樣延伸到新手；橫咪另存新版，皮帶和前臂綁帶保留', sleeve=(70, 20), draw='straps', stop=160, toned=[(350, 640), (400, 660), (425, 760), (300, 755), (315, 710)], piece=('slide', [(169, 1018), (254, 972), (344, 920), (429, 880)], 22, (4, 84, 0, 200)), calm=12,
                  leather={'landscape': [[(350, 640), (400, 660), (425, 760), (300, 755), (315, 710)]], 'slide': [[(315, 600), (415, 600), (410, 800), (400, 850), (320, 880), (255, 830), (255, 790), (300, 720)]]},
                  poses=['slide', 'landscape'], name='忍者龜', lead='landscape', cap=215, why='橫咪有指甲、龜皮、藍綁帶和皮帶，最像忍者龜'),
     'mario': dict(back='兩組圖案相同，不用改', emblem=(0, 840, 280, 1130), name='瑪利歐', lead='slide', cap=190, why='紅色指線只有往右咪有，最能代表瑪利歐'),

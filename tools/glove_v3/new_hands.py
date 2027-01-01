@@ -9,7 +9,7 @@ from PIL import Image
 from hand_geometry import G, WHITE_MID, Z, geometry, half_widths, resample, smooth, smoothstep
 from material import LEATHER, Tone, body_colour, cover, leather_sources
 from old_poses import THUMBS, Thumb, area, body_weight, thumb_frame, to_lab, to_rgb
-from patterns import armour, strip, straps, web
+from patterns import FINGERS, SILVER, armour, finger_plates, right_armour, strip, straps, web
 from themes import THEMES
 
 SEED = {'side-right': 3, 'corner-right': 9, 'side-left': 5}
@@ -142,7 +142,7 @@ def dress(k, hand, theme, pics, geo, kit):
             only = G(area((H, W), (np.array(INDEX_ROOT) * Z).tolist()).astype(np.float32), 1)
             lab = armour(k, lab, hand, kit['tex'], lit, only)
         else:
-            lab = armour(k, lab, hand, kit['tex'], lit)
+            lab = right_armour(k, lab, hand, kit['tex'], lit)
     src = kit['thumb']
     for n, m in hand['maps'].items():
         if draw == 'armour' and k == 'side-left' and n == 't':
@@ -160,10 +160,20 @@ def dress(k, hand, theme, pics, geo, kit):
             first = min(along[m['weight'] > .5].min(initial=kn), kn - 8)
             near = 13 + (src.band - 35.4) * np.clip((along - first) / (kn - first), 0, 1)  # a blunt tip starts where the cap is full
             c = src.look(np.where(along > kn, src.band + (along - band) * 1.6, near), across * .94)
+        weight = m['weight']
+        if draw == 'armour' and k != 'side-left':
+            s, weight = finger_plates(k, n, along, across)
+            spill = np.zeros((H, W), np.uint8)  # wider than the finger itself: the gap beside it
+            spill[m['ys'], m['xs']] = np.abs(across) > .965
+            spill = cv2.morphologyEx(spill, cv2.MORPH_OPEN, np.ones((3 * Z, 3 * Z)))
+            weight = weight * (1 - spill[m['ys'], m['xs']])
+            cap = FINGERS[k][n][0]
+            first = min(along.min(initial=0), 0)
+            c = src.look(np.where(along < cap, 13 + (SILVER - 13) * np.clip((along - first) / (cap - first), 0, 1), s), across * .94)
         col = np.zeros((H, W, 3), np.float32)
         col[m['ys'], m['xs']] = c * m['light'][:, None]
         wt = np.zeros((H, W), np.float32)
-        wt[m['ys'], m['xs']] = m['weight']
+        wt[m['ys'], m['xs']] = weight
         if draw == 'armour':
             wt = np.clip((wt - .5) * 6 + .5, 0, 1)  # a pattern changes hands at one crease, not in a blur
         if draw == 'armour':  # the finger's armour ends in a joint, not in a blur

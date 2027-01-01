@@ -39,11 +39,11 @@ def measure(pose, layers, body):
     return dict(lab=np.median(L[m], 0), rgb=np.median(rgb[m], 0), grain=float(hp[s].std()), sharp=float(hf[s].std()))
 
 
-def settle(pictures, lead, body):
+def settle(pictures, lead, body, grain=None):
     """pictures: {pose: [RGBA layers, back first]}; returns the same, evened out."""
     got = {p: measure(p, v, body) for p, v in pictures.items()}
     goal = got[lead]['lab']
-    grain = np.median([v['grain'] for v in got.values()])
+    grain = grain or np.median([v['grain'] for v in got.values()])
     out = {}
     for p, layers in pictures.items():
         for _ in range(2):

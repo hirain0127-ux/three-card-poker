@@ -62,7 +62,9 @@ def theme(args):
     if name != 'doraemon':  # the template is settled already
         lead = THEMES[name]['lead']
         body = body_colour({'slide': slide[:1280], 'landscape': land}[lead], lead, THEMES[name].get('toned'))
-        done = (match_tones if THEMES[name].get('draw') == 'armour' else settle)({p: [new[f] for f in fs] for p, fs in files.items()}, lead, body)
+        even = match_tones if THEMES[name].get('draw') == 'armour' else settle
+        fixed = {'grain': THEMES[name]['even']} if 'even' in THEMES[name] else {}  # so that one hand's pattern cannot move the others
+        done = even({p: [new[f] for f in fs] for p, fs in files.items()}, lead, body, **fixed)
         new = {f: layer for p, fs in files.items() for f, layer in zip(fs, done[p])}
     for f, layer in new.items():
         img = tidy(layer)

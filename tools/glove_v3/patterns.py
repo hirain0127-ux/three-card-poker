@@ -7,7 +7,7 @@ Paths are in picture pixels of each hand; lengths of the originals in theirs.
 import cv2
 import numpy as np
 
-from hand_geometry import G, Z, resample, smooth, smoothstep
+from hand_geometry import G, Z, geometry, resample, smooth, smoothstep
 from old_poses import to_lab
 
 
@@ -227,32 +227,134 @@ def on_back(pts, s=.78):
 STRAP_HALF = {'side-right': 23, 'corner-right': 23, 'side-left': 26}
 STRAPS_SLIDE = [[(222, 770), (150, 820), (95, 890), (62, 985), (40, 1180)], [(215, 770), (255, 880), (310, 985), (380, 1110), (480, 1300)],
                                        [(640, 765), (470, 862), (380, 912), (270, 968), (140, 1030), (20, 1085)], [(-260, 870), (-100, 935), (60, 1005), (180, 1052), (310, 1105), (540, 1195)]]  # as 往右咪 wears them
-STRAPS = {
-    'side-right': [[(262, 73), (335, 135), (415, 205), (500, 290), (545, 340)], [(560, 95), (470, 165), (385, 225), (300, 272), (225, 300)], [(300, -10), (272, 70), (248, 150), (228, 225), (200, 300), (185, 350)]],
-    'corner-right': [[(312, 54), (375, 150), (430, 225), (490, 310), (520, 360)], [(545, 170), (460, 225), (370, 275), (290, 318), (225, 345)], [(345, -15), (315, 70), (280, 145), (238, 215), (195, 285), (180, 320)]],
-    'side-left': [on_back(p) for p in STRAPS_SLIDE],
+# The same straps mirrored onto a right hand: (where thumb and index part, turn in degrees, and
+# how much closer together they lie along the shorter back; the straps keep their width).
+CROTCH = {'side-right': ((330, 138), 24, .9), 'corner-right': ((308, 158), 30, 1.)}
+ROOTS = {  # the thumb's own end, and the gaps between fingers: bare skin up to here
+    'side-right': [(-20, -20), (428, -20), (422, 39), (386, 72), (350, 101), (327, 126), (308, 135), (308, 256), (266, 262), (268, 290), (297, 315), (339, 350), (352, 362), (345, 420), (-20, 420)],
+    'corner-right': [(-20, -20), (410, -20), (410, 42), (384, 62), (348, 91), (323, 121), (303, 149), (298, 200), (293, 254), (236, 256), (228, 259), (204, 297), (-20, 300)],
 }
 
 
+def on_right(k, pts):
+    (x0, y0), turn, near = CROTCH[k]
+    s, c, n = 1 / K[k], np.cos(np.radians(turn)), np.sin(np.radians(turn))
+    return [(x0 + s * ((y - 770) * near * c - (x - 218) * n), y0 + s * ((y - 770) * near * n + (x - 218) * c)) for x, y in pts]
+
+
+def longer(p, before, after):
+    """The path carried straight on, px past its ends."""
+    P = np.array(p, float)
+    a, b = P[0] - P[1], P[-1] - P[-2]
+    head = [tuple(P[0] + a / np.hypot(*a) * before)] if before else []
+    return head + [tuple(q) for q in P] + [tuple(P[-1] + b / np.hypot(*b) * after)]
+
+
+STRAPS = {'side-left': [on_back(p) for p in STRAPS_SLIDE], **{k: [longer(on_right(k, p), 60 * (i > 0), 200) for i, p in enumerate(STRAPS_SLIDE)] for k in CROTCH}}
+
+
+def back_only(k, hand):
+    """1 on the back of the hand, 0 on every finger."""
+    H, W = hand['alpha'].shape
+    m = np.ones((H, W), np.uint8)
+    cv2.fillPoly(m, [np.int32(np.array(ROOTS[k]) * Z)], 0)
+    for q in hand['maps'].values():
+        m[q['ys'], q['xs']] &= (q['weight'] < .5).astype(np.uint8)
+    for n, kind, p in geometry()[k]['segments']:
+        cv2.fillPoly(m, [np.int32(np.array(p) * Z)], 0)
+    return m.astype(np.float32)
+
+
 def straps(k, lab, hand, tex, light):
-    al = np.clip(G(hand['alpha'].astype(np.float32), 1), 0, 1)
+    mask = np.where(np.clip(G(hand['alpha'].astype(np.float32), 1), 0, 1) > 0, 1., 0.).astype(np.float32)
+    if k in CROTCH:
+        back = back_only(k, hand)
+        mask = mask * G(back, 1)
     for i, p in enumerate(STRAPS[k]):
-        lab = lay(lab, tex, p, STRAP_HALF[k], 24 / STRAP_HALF[k], start=i * 70, light=light, mask=np.where(al > 0, 1., 0.).astype(np.float32), mirror=i % 2)
+        lab = lay(lab, tex, p, STRAP_HALF[k], 24 / STRAP_HALF[k], start=i * 70, light=light, mask=mask, mirror=i % 2)
+    if k in CROTCH:  # the straps go in under the fingers
+        under = np.clip(G(1 - back, 3.5) * 1.6, 0, 1) * back
+        blue = np.clip(-lab[..., 2] / 12, 0, 1)
+        lab = scale_lab(lab, 1 - .6 * G(under * blue, 1))
     return lab
 
 
 # --- 鋼鐵人 ---------------------------------------------------------------
 # Armour plates, back to front: (path, half width, piece of the original, start).
 PLATES = {
-    'side-right': [([(170, 330), (290, 335), (420, 345), (560, 350)], 130, .58), ([(200, 92), (300, 66), (420, 62), (560, 100)], 78, .64), ([(190, 184), (290, 190), (420, 203), (560, 225)], 66, .7)],
-    'corner-right': [([(150, 330), (260, 335), (400, 345), (560, 350)], 120, .56), ([(250, 50), (340, 62), (440, 105), (540, 190)], 78, .64), ([(215, 172), (300, 212), (410, 242), (560, 262)], 62, .7)],
     'side-left': [([(545, 50), (330, 90), (180, 120)], 130, .5), ([(545, 8), (420, 20), (330, 40), (240, 60), (120, 120)], 52, .58), ([(545, 112), (470, 125), (380, 145), (290, 165), (185, 190)], 50, .68)],
 }
 JOINTS = {
-    'side-right': [[(305, -5), (322, 60), (322, 121)], [(322, 121), (338, 185), (330, 255)], [(405, -5), (425, 65), (420, 137)], [(420, 137), (440, 205), (430, 270)], [(330, 255), (345, 330), (395, 430)], [(430, 270), (440, 350), (470, 480)]],
-    'corner-right': [[(378, 5), (372, 70), (345, 128)], [(345, 155), (352, 220), (325, 285)], [(462, 60), (445, 120), (420, 172)], [(425, 190), (437, 245), (418, 306)], [(325, 285), (318, 340), (330, 400)], [(418, 306), (425, 350), (450, 400)]],
     'side-left': [[(395, 95), (380, 145), (392, 195)], [(290, 112), (278, 165), (292, 215)], [(350, -5), (338, 45), (345, 92)]],
 }
+
+
+# Right hands, back to front: (outline, path of its streak of light, half width, tone).
+# The back of the hand has plates of its own, lying across; no plate carries a finger on into it.
+ALL = [(-20, -20), (700, -20), (700, 700), (-20, 700)]
+RIGHT_PLATES = {
+    'side-right': [
+        (ALL, [(385, -40), (400, 140), (392, 300), (420, 520)], 100, .7),
+        ([(320, -20), (600, -20), (600, 120), (478, 112), (440, 84), (372, 96), (322, 132), (250, 130)], [(330, 90), (420, 48), (540, 70)], 62, .66),
+        ([(478, 112), (440, 60), (470, -20), (600, -20), (600, 500), (440, 500), (455, 400), (484, 290)], [(500, -40), (512, 150), (512, 300), (485, 520)], 60, .66),
+        ([(300, 246), (392, 262), (484, 290), (455, 400), (440, 500), (200, 500), (-20, 330), (150, 235)], [(240, 275), (345, 335), (450, 480)], 85, .62)],
+    'corner-right': [
+        (ALL, [(350, -40), (385, 150), (370, 290), (330, 450)], 100, .7),
+        ([(330, -20), (600, -20), (600, 190), (462, 166), (420, 118), (362, 122), (303, 152), (250, 130)], [(340, 110), (410, 82), (530, 150)], 55, .66),
+        ([(462, 166), (425, 100), (440, -20), (600, -20), (600, 450), (395, 450), (432, 340), (456, 262)], [(455, -20), (492, 170), (488, 270), (440, 430)], 58, .66),
+        ([(284, 238), (362, 250), (456, 262), (432, 340), (395, 450), (-20, 450), (-20, 200), (200, 215)], [(190, 290), (310, 325), (420, 410)], 85, .62)],
+}
+DETAIL = {  # thin joints inside the plates
+    'side-right': [[(410, 90), (422, 150), (414, 205), (430, 276)], [(345, 352), (400, 338), (466, 352)], [(486, 190), (510, 184), (540, 190)]],
+    'corner-right': [[(392, 120), (404, 170), (396, 215), (408, 258)], [(250, 330), (330, 322), (436, 330)], [(460, 220), (495, 212), (540, 214)]],
+}
+# Each finger as the originals have it: a gold tip, red all along, gold again only where it meets the hand.
+# (end of the tip's cap, start and end of the gold at the root, how far the root leans across the finger)
+FINGERS = {
+    'side-right': dict(t=(72, 236, 303, 0), i=(46, 228, 292, -30), m=(36, 170, 230, 0), r=(36, 126, 176, 0), p=(40, 104, 150, 0)),
+    'corner-right': dict(t=(72, 212, 281, 0), i=(54, 190, 252, -34), m=(36, 170, 230, 0), r=(36, 165, 220, 0), p=(44, 168, 222, 0)),
+}
+SILVER, RED, GOLD = 130, (154, 214), (229, 345)  # the same borders on the original thumb
+
+
+def finger_plates(k, n, along, across):
+    """(distance along the original thumb, 1 on the finger's armour and 0 past its root)."""
+    cap, a, b, lean = FINGERS[k][n]
+    x = along - lean * across
+    passes = max(1, 2 * round(((a - cap) * 1.6 / (RED[1] - RED[0]) - 1) / 2) + 1)  # whole joints only
+    t = np.clip((along - cap) / np.maximum(a + lean * across - cap, 1), 0, 1) * passes
+    i = np.minimum(np.floor(t), passes - 1)
+    f = np.where(i % 2 == 0, t - i, 1 - (t - i))
+    lo = np.where(i == 0, SILVER, RED[0])
+    hi = np.where(i == passes - 1, GOLD[0], RED[1])
+    s = np.where(x < a, lo + (hi - lo) * f, GOLD[0] + (x - a) * (GOLD[1] - GOLD[0]) / (b - a))
+    return s, np.clip((b - 7 * across ** 2 - x) * 2 + .5, 0, 1)
+
+
+def right_armour(k, lab, hand, tex, light):
+    H, W = lab.shape[:2]
+    al = (hand['alpha'] > 0).astype(np.float32)
+    light = G(light * al, 14) / np.maximum(G(al, 14), 1e-3)
+    shine = G(np.median(tex, 1).astype(np.float32)[:, None], 1.5)[:, 0]  # the plate's own streaks, edge to edge
+    shine = np.stack([np.convolve(np.pad(shine[:, i], 3, 'edge'), np.ones(7) / 7, 'valid') for i in range(3)], 1)
+    g = np.zeros((H, W), np.float32)
+    for i, (shape, p, half, tone) in enumerate(RIGHT_PLATES[k]):
+        m = np.zeros((H, W), np.uint8)
+        cv2.fillPoly(m, [np.int32(np.array(shape) * Z)], 1)
+        m = np.clip((G(m.astype(np.float32), 5) - .5) * 9 + .5, 0, 1)  # corners just off square
+        _, a, _, _ = along_path((H, W), p)
+        v = (np.clip(a / half, -1, 1) + 1) / 2 * (len(shine) - 1)
+        c = np.stack([np.interp(v, np.arange(len(shine)), shine[:, j]) for j in range(3)], -1).astype(np.float32)
+        c = scale_lab(c * np.float32([tone, .25 + .75 * tone, .25 + .75 * tone]), light * (1.12 - .45 * smoothstep(np.abs(a) / half) ** 1.3))
+        drop = np.clip(G(np.roll(m, (4, 3), (0, 1)), 5) * 1.2, 0, 1) * (1 - m) * .35
+        lab = scale_lab(lab, 1 - drop) * (1 - m[..., None]) + c * m[..., None]
+        g = g * (1 - m)
+        if i:
+            cs, _ = cv2.findContours((m > .5).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+            g = np.maximum(g, stroke((H, W), [c_[:, 0] / Z for c_ in cs], 2))
+    g = np.maximum(g, .8 * stroke((H, W), [resample(smooth(p))[0] for p in DETAIL[k]], 1.3))
+    hi = np.clip(np.roll(g, (4, 4), (0, 1)) - g, 0, 1)
+    return lab * (1 - .95 * g[..., None]) + np.float32([30, 15, 10]) * (hi * light * .8)[..., None]
 
 
 def armour(k, lab, hand, tex, light, only=None):
