@@ -82,6 +82,11 @@ describe('what the corner squeeze shows', () => {
     expect(dragCorner(0.1, 0.05)).toBeCloseTo(0.15, 6);
   });
 
+  // 讓太寬的話，2、3、10 的中間花色會沿著上牌的邊線漏出一條
+  it('leaves room beside the stack for its edge line only', () => {
+    expect(CARD_EDGE).toBeLessThanOrEqual(1);
+  });
+
   it.each(RANKS.flatMap((rank) => SUITS.map((suit) => [rank, suit] as const)))('shows the corner of %i%s and no middle pip', (rank, suit) => {
     const face = uprightFace({ rank, suit });
     const from = (top: number) => (face.height - top) / face.height;
