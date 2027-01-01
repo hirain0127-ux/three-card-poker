@@ -75,6 +75,11 @@ class FakeObject {
   setBackgroundColor() { return this; }
   setPadding() { return this; }
   setText() { return this; }
+  setFontSize() { return this; }
+  setLineSpacing() { return this; }
+  style = { getTextMetrics: () => ({ fontSize: 50 }) };
+  width = 400;
+  height = 170;
 }
 
 class FakeScene {

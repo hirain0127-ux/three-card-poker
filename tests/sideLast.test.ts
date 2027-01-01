@@ -34,10 +34,16 @@ class FakeObject {
   scaleX = 1;
   scaleY = 1;
   rotation = 0;
-  width = 100;
-  height = 218;
   text = '';
   fontSize = 0;
+  lineSpacing = 0;
+  /** 照 Phaser 的算法，行高用 Android 中文字型的 1.27 倍。 */
+  style = { getTextMetrics: () => ({ fontSize: this.fontSize * 1.27 }) };
+  get width() { return Math.max(...this.text.split('\n').map((line) => line.length)) * this.fontSize + 52; }
+  get height() {
+    const lines = this.text.split('\n').length;
+    return lines * this.fontSize * 1.27 + (lines - 1) * this.lineSpacing + 20;
+  }
   handlers = new Map<string, Handler>();
   constructor(readonly kind: string, public texture = '', readonly children: FakeObject[] = []) {}
   setPosition(x: number, y: number) { this.x = x; this.y = y; return this; }
@@ -48,6 +54,7 @@ class FakeObject {
   setRotation(rotation: number) { this.rotation = rotation; return this; }
   setScale(x: number, y = x) { this.scaleX = x; this.scaleY = y; return this; }
   setFontSize(size: number) { this.fontSize = size; return this; }
+  setLineSpacing(spacing: number) { this.lineSpacing = spacing; return this; }
   setText(text: string) { this.text = text; return this; }
   on(event: string, handler: Handler) { this.handlers.set(event, handler); return this; }
   setInteractive() { return this; }
@@ -577,7 +584,7 @@ describe('changing the way the last card is squeezed', () => {
     release();
   });
 
-  it('writes the hint bigger in the side squeeze only, the same for every card', () => {
+  it('writes the side hint in one size at one height, the same for every card', () => {
     const shown = ([7, 8] as const).map((rank) => {
       const { seeSecond, next, press, move, label, view, scene } = setup(undefined, true, { rank, suit: 's' });
       const usual = { size: label().fontSize, y: label().y };
@@ -585,13 +592,16 @@ describe('changing the way the last card is squeezed', () => {
       next();
       expect({ size: label().fontSize, y: label().y }).toEqual(usual);
       next();
-      expect(label().fontSize).toBeGreaterThanOrEqual(usual.size);
+      // 測試環境是 375x667 的矮畫面，四行縮到剛好不碰手；放得下時是 52（見 hintLayout）
+      const { fontSize, y } = label();
+      expect(fontSize).toBeGreaterThanOrEqual(40);
       const texts = [label().text];
       now += 1000;
       press();
       for (let i = 0; i < 20; i += 1) {
         move(8);
         texts.push(label().text);
+        expect([label().fontSize, label().y]).toEqual([fontSize, y]);
       }
       scene.openAll();
       scene.play();
