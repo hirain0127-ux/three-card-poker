@@ -12,29 +12,37 @@ LEATHER = {
 }
 
 
-def body_colour(rgba, pose):
+def body_colour(rgba, pose, patch=None):
     L = to_lab(rgba)
-    m = area(L.shape[:2], LEATHER[pose]) & (rgba[..., 3] > 250)
+    m = area(L.shape[:2], patch or LEATHER[pose]) & (rgba[..., 3] > 250)
     return np.median(L[m], 0)
 
 
-def bare(rgba, pose, body, patch=None):
+def bare(rgba, pose, body, patch=None, lines=False):
     """Plain glove only: no emblem, no cap, no cuff."""
     L = to_lab(rgba)
     low = np.dstack([G(L[..., i], 3) for i in range(3)])
     off = body_weight(low, body) < .5
     off = cv2.morphologyEx(off.astype(np.uint8), cv2.MORPH_OPEN, np.ones((7, 7)))
+    if lines:  # thin dark cords too, with the light along their sides
+        x = L[..., 0]
+        thin = (cv2.morphologyEx(G(x, .8), cv2.MORPH_CLOSE, np.ones((13, 13))) - G(x, .8) > 13) | (np.hypot(L[..., 1], L[..., 2]) < .45 * np.hypot(*body[1:]))
+        off |= cv2.dilate(cv2.morphologyEx(thin.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3))), np.ones((5, 5)))
     off = cv2.dilate(off, np.ones((9, 9))) > 0
-    return area(L.shape[:2], patch or LEATHER[pose]) & (rgba[..., 3] > 250) & ~off
+    if isinstance(patch, dict):
+        inside = np.any([area(L.shape[:2], p) for p in patch[pose]], 0)
+    else:
+        inside = area(L.shape[:2], patch or LEATHER[pose])
+    return inside & (rgba[..., 3] > 250) & ~off
 
 
 class Tone:
     """Maps the white template's light to this theme's own light and colour."""
 
-    def __init__(self, rgba, pose, body):
+    def __init__(self, rgba, pose, body, patch=None):
         L = to_lab(rgba)
         m = (body_weight(np.dstack([G(L[..., i], 2) for i in range(3)]), body) > .7) & (rgba[..., 3] > 250)
-        m &= area(L.shape[:2], LEATHER[pose])
+        m &= area(L.shape[:2], patch or LEATHER[pose])
         s = G(L[..., 0], 2.5)[m]
         mid = np.median(s)
         # Keep the theme's own sheen and shade, but never flatter than the template.
@@ -64,21 +72,24 @@ class Tone:
         return np.stack([L, np.interp(L, self.x, self.a) * lo, np.interp(L, self.x, self.b) * lo], -1).astype(np.float32)
 
 
-def leather_sources(pics, poses, body, calm=14, patch=None):
+def leather_sources(pics, poses, body, calm=14, patch=None, lines=False):
     """Large pieces of the glove's own surface, light and shade taken out."""
     out = []
     for p in poses:
         L = to_lab(pics[p])[..., 0]
-        m = bare(pics[p], p, body, patch).astype(np.uint8)
+        m = bare(pics[p], p, body, patch, lines).astype(np.uint8)
         x, y, w, h = cv2.boundingRect(m)
         L, m = L[y:y + h, x:x + w], m[y:y + h, x:x + w].astype(np.float32)
         d = (L - G(L * m, calm) / np.maximum(G(m, calm), 1e-3)) * m
+        if calm < 10:  # grain only: one deep crease, seen twice, gives the piecing away
+            lim = 2 * d[m > 0].std()
+            d = lim * np.tanh(d / lim)
         k = SCALE[p]
         out.append((cv2.resize(d, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC), cv2.resize(m, None, fx=k, fy=k, interpolation=cv2.INTER_NEAREST)))
     return out
 
 
-def cover(sources, mask, seed, first, tries=70, zoom=(1., 1.12), turn=28, max_pieces=60, big=12000):
+def cover(sources, mask, seed, first, tries=70, zoom=(1., 1.12), turn=28, max_pieces=120, big=12000):
     """Cover mask with few, large pieces joined along the creases.
 
     first: (centre x, centre y, angle, mirrored) of the first piece.
@@ -101,13 +112,22 @@ def cover(sources, mask, seed, first, tries=70, zoom=(1., 1.12), turn=28, max_pi
         M[:, 2] += [cx - px, cy - py]
         return M
 
-    def warp(i, M, small=False):
-        d, m = (half if small else sources)[i]
+    def warp(i, M):
+        d, m = sources[i]
         size = (W, H)
-        if small:
-            M = halved(M)
-            size = ((W + 1) // 2, (H + 1) // 2)
-        return cv2.warpAffine(d, M, size, flags=cv2.INTER_LINEAR if small else cv2.INTER_CUBIC), cv2.warpAffine(m, M, size, flags=cv2.INTER_LINEAR) > .98
+        return cv2.warpAffine(d, M, size, flags=cv2.INTER_CUBIC), cv2.warpAffine(m, M, size, flags=cv2.INTER_LINEAR) > .98
+
+    boxes = []
+    for _, m in half:
+        ys, xs = np.where(m > 0)
+        boxes.append(np.array([[xs.min(), ys.min(), 1], [xs.max(), ys.min(), 1], [xs.min(), ys.max(), 1], [xs.max(), ys.max(), 1]], float).T)
+
+    def window(i, M):
+        """Where a half-size piece lands: only that part needs looking at."""
+        q = halved(M) @ boxes[i]
+        x0, y0 = np.maximum(np.floor(q.min(1)).astype(int) - 2, 0)
+        x1, y1 = np.minimum(np.ceil(q.max(1)).astype(int) + 3, [(W + 1) // 2, (H + 1) // 2])
+        return x0, y0, x1, y1
 
     gain3 = 4 if max(d[m > 0].std() for d, m in sources) < 12 else 2
 
@@ -156,14 +176,22 @@ def cover(sources, mask, seed, first, tries=70, zoom=(1., 1.12), turn=28, max_pi
             mir = mir0 if r.random() < .8 else 1 - mir0
             ang = ang0 + r.uniform(-turn, turn)
             M = place(i, xs[j], ys[j], ang if mir == mir0 else -ang, r.uniform(*zoom), mir, (float(sx), float(sy)))
-            p, m = warp(i, M, True)
-            ov = m & have
-            gain = (m & left).sum() * 4
+            x0, y0, x1, y1 = window(i, M)
+            if x1 - x0 < 4 or y1 - y0 < 4:
+                continue
+            at = np.s_[y0:y1, x0:x1]
+            Mh = halved(M)
+            Mh[:, 2] -= [x0, y0]
+            size = (int(x1 - x0), int(y1 - y0))
+            m = cv2.warpAffine(half[i][1], Mh, size, flags=cv2.INTER_LINEAR) > .98
+            ov = m & have[at]
+            gain = (m & left[at]).sum() * 4
             if ov.sum() < 75 or gain < 40:
                 continue
-            e = np.abs(p - low)[ov].mean()
-            sm = cv2.warpAffine(used[i], halved(M), (low.shape[1], low.shape[0])) if used[i].any() else 0
-            rep = float((sm * (m & left)).sum() * 4 / max(gain, 1))
+            p = cv2.warpAffine(half[i][0], Mh, size, flags=cv2.INTER_LINEAR)
+            e = np.abs(p - low[at])[ov].mean()
+            sm = cv2.warpAffine(used[i], Mh, size) if used[i].any() else 0
+            rep = float((sm * (m & left[at])).sum() * 4 / max(gain, 1))
             score = e * (1 + .8 * rep) / min(1, gain / big) ** .45
             if best is None or score < best[0]:
                 best = (score, M, i)

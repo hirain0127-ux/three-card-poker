@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from backs import more_holes, same_back
 from hand_geometry import prepare
 from material import body_colour
 from new_hands import make
@@ -57,10 +58,11 @@ def theme(args):
         new[f] = np.dstack([rgb, big]).astype(np.float32)
     files = {'slide': ['slide'], 'landscape': ['landscape'], 'side-left': ['side-left'],
              'side-right': ['side-right-back', 'side-right-front'], 'corner-right': ['corner-right-back', 'corner-right-front']}
-    new.update(slide=slide, landscape=land)
-    if name != 'doraemon':  # the template is settled already
+    new.update(slide=slide, landscape=more_holes(name, slide, same_back(name, slide, land)))
+    # The template is settled already; armour has so many dark joints that its median says nothing about the plates.
+    if name != 'doraemon' and THEMES[name].get('draw') != 'armour':
         lead = THEMES[name]['lead']
-        body = body_colour({'slide': slide[:1280], 'landscape': land}[lead], lead)
+        body = body_colour({'slide': slide[:1280], 'landscape': land}[lead], lead, THEMES[name].get('toned'))
         done = settle({p: [new[f] for f in fs] for p, fs in files.items()}, lead, body)
         new = {f: layer for p, fs in files.items() for f, layer in zip(fs, done[p])}
     for f, layer in new.items():

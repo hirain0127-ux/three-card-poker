@@ -76,10 +76,13 @@ class Thumb:
         q = lut[lb]
         self.L = L[ys[q], xs[q]].astype(np.float32)
         self.P, _, self.N, self.E = thumb_frame(solid, which)
-        self.k, self.band, self.n = k, t['band'] * k, len(self.P)
+        self.k, self.band, self.n, self.stop = k, t['band'] * k, len(self.P), None
 
     def look(self, along, across):
-        i = np.clip(along / self.k, 0, self.n - 1.01)
+        i = along / self.k
+        if self.stop:  # bare skin ends here: turn back before what is wrapped round the thumb
+            i = np.where(i > self.stop, self.stop - np.abs((i - self.stop + 50) % 100 - 50), i)
+        i = np.clip(i, 0, self.n - 1.01)
         r = np.arange(self.n)
         f = lambda v: np.interp(i, r, v)
         e = np.where(across < 0, f(self.E[:, 0]), f(self.E[:, 1]))

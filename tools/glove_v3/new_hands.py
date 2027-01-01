@@ -9,25 +9,19 @@ from PIL import Image
 from hand_geometry import G, WHITE_MID, Z, geometry, half_widths, resample, smooth, smoothstep
 from material import LEATHER, Tone, body_colour, cover, leather_sources
 from old_poses import THUMBS, Thumb, area, body_weight, thumb_frame, to_lab, to_rgb
+from patterns import armour, strip, straps, web
 from themes import THEMES
 
 SEED = {'side-right': 3, 'corner-right': 9, 'side-left': 5}
 FIRST = {'side-right': (430, 250, -40, 0), 'corner-right': (330, 260, -40, 0), 'side-left': (200, 300, 50, 1)}
 
-# --- Patterns that run over the whole glove are carried over as one drawing ---
-# Outer edge of 橫咪's left hand, from the thumb joint to the wrist.
-RIGHT = [(345, 585), (400, 655), (440, 760), (462, 860), (500, 940)]
-# The part of 橫咪's left hand without emblem, curled fingers or cuff.
-CLEAR = [(50, 330), (62, 385), (66, 406), (81, 458), (104, 513), (150, 579), (208, 645), (262, 715), (296, 800), (490, 765), (500, 330)]
+# 鋼鐵人's shared left hand is 往右咪's own picture, moved over in one piece (original point, new point).
 WHOLE = {
-    'side-right': dict(pose='landscape', thumb='landscape-left', to=100, outer=[(232, 250), (262, 285), (300, 325), (345, 362), (400, 455)]),
-    'corner-right': dict(pose='landscape', thumb='landscape-left', to=100, outer=[(215, 232), (238, 285), (262, 340), (310, 385), (400, 392)]),
     'side-left': dict(pose='slide', thumb='slide-left', to=100,
+                      pins=[(0, 0), (75, 0), (-75, 0), (0, 90), (0, -90), (53, 64), (-53, 64), (53, -64), (-53, -64)],
                       pairs=[((432, 850), (318, 474)), ((430, 950), (250, 502)), ((412, 1060), (170, 515)), ((382, 1165), (95, 500)),
                              ((225, 775), (352, 262)), ((116, 690), (330, 205)), ((60, 625), (300, 90)), ((3, 690), (222, 42)), ((2, 850), (135, 78)),
                              ((6, 1000), (62, 165)), ((22, 1165), (28, 290)), ((205, 1170), (40, 395))]),
-    # The index finger of 往右咪 is cut off by the cards, so 橫咪's thumb dresses it.
-    'index': dict(pose='landscape', thumb='landscape-left', to=100, axis='m', on='side-left', outer=[]),
 }
 
 
@@ -48,7 +42,7 @@ def thin_plate(dst, src):
     return f
 
 
-def whole_drawing(k, geo, hand, pics, sleeve=0, depth=None):
+def whole_drawing(k, geo, hand, pics, sleeve=0):
     """The original's own surface pulled over the new hand in one piece (Lab)."""
     spec = WHOLE[k]
     pic = pics[spec['pose']]
@@ -75,25 +69,20 @@ def whole_drawing(k, geo, hand, pics, sleeve=0, depth=None):
             dst.append(P[s] + N[s] * a * E[s][0 if a < 0 else 1])
             i = int(q)
             sp.append(src[i] + sN[i] * b * sE[i][0 if b < 0 else 1])
-    if 'pairs' in spec:
-        for a, b in spec['pairs']:
-            sp.append(a)
-            dst.append(b)
-    else:
-        for a, b in zip(RIGHT, spec['outer']):
-            sp.append(a)
-            dst.append(b)
+    for a, b in spec['pairs']:
+        sp.append(a)
+        dst.append(b)
+    for x, y in spec.get('pins', []):  # the round light stays round
+        sp.append((115 + x, 995 + y))
+        dst.append((150 + .8 * (x * .189 - y * .982), 285 + .8 * (x * .982 + y * .189)))
     f = thin_plate(dst, sp)
     H, W = hand['alpha'].shape
     Y, X = np.mgrid[:H:3, :W:3].astype(np.float32)
     M = cv2.resize(f(X / Z, Y / Z), (W, H), interpolation=cv2.INTER_LINEAR)
     # Only the glove itself: no cuff, and no back-of-hand emblem on the right hands.
     core = cv2.erode(solid, np.ones((5, 5)))
-    if spec['pose'] == 'slide':
-        core[1178 - sleeve:] = 0
-        core[780:, 432:] = 0  # the little finger behind
-    else:
-        core &= area(core.shape, CLEAR[:7] + (depth or CLEAR[7:-1]) + CLEAR[-1:]).astype(np.uint8)
+    core[1178 - sleeve:] = 0
+    core[780:, 432:] = 0  # the little finger behind
     pad = 400
     core = cv2.copyMakeBorder(core, pad, pad, pad, pad, cv2.BORDER_CONSTANT)
     L = cv2.copyMakeBorder(to_lab(pic), pad, pad, pad, pad, cv2.BORDER_REPLICATE)
@@ -119,6 +108,10 @@ def scale_lab(L, f):
     return L * np.clip(f, .12, 1.25)[..., None]
 
 
+# Where 往右咪's own picture ends and the shared left hand's index finger begins.
+INDEX_ROOT = [(520, -5), (520, 60), (445, 85), (445, 120), (440, 200), (395, 205), (352, 222), (290, 212), (205, 190), (190, 130), (225, 30), (300, -5)]
+
+
 def dress(k, hand, theme, pics, geo, kit):
     """Paint one shaded hand; returns Lab at the working size."""
     t = THEMES[theme]
@@ -126,25 +119,33 @@ def dress(k, hand, theme, pics, geo, kit):
     H, W = al.shape
     am = al.astype(np.float32)
     tone = kit['tone']
-    if t.get('whole'):
-        lab = kit['whole'][k]
-        lab = scale_lab(lab, 1 + np.clip(white - WHITE_MID, -30, 3) * .5 / WHITE_MID)
-    else:
-        base = tone.light(white)
-        detail = kit['skin'][k]
-        L = base + detail * np.clip(white / WHITE_MID, .5, 1.05)
-        if not hand.get('behind'):
-            line = np.array(geo[k]['seam'], float)
-            tq = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
-            q = np.linspace(0, 1, 160)
-            cv_ = np.c_[[np.polyval(np.polyfit(tq / tq[-1], line[:, i], 4), q) for i in (0, 1)]].T * Z
-            ln = lambda dy, wd: G(cv2.polylines(np.zeros((H, W), np.uint8), [np.int32(np.round((cv_ + [0, dy]) * 8))], False, 255, wd, cv2.LINE_AA, 3).astype(np.float32) / 255, .9)
-            amt = max(tone.mid / WHITE_MID, .3)
-            L = L + am * amt * (-9 * ln(0, 3) + 7 * ln(-4, 4) - 3 * G(ln(6, 8), 4))
-        lab = tone.colour(np.clip(L, 1, 99))
+    draw = t.get('draw')
+    lit = np.clip(tone.light(white) / tone.mid, .3, 1.25).astype(np.float32)
+    base = tone.light(white)
+    detail = kit['skin'][k]
+    L = base + detail * np.clip(white / WHITE_MID, .5, 1.05)
+    if not hand.get('behind') and not draw:
+        line = np.array(geo[k]['seam'], float)
+        tq = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+        q = np.linspace(0, 1, 160)
+        cv_ = np.c_[[np.polyval(np.polyfit(tq / tq[-1], line[:, i], 4), q) for i in (0, 1)]].T * Z
+        ln = lambda dy, wd: G(cv2.polylines(np.zeros((H, W), np.uint8), [np.int32(np.round((cv_ + [0, dy]) * 8))], False, 255, wd, cv2.LINE_AA, 3).astype(np.float32) / 255, .9)
+        amt = max(tone.mid / WHITE_MID, .3)
+        L = L + am * amt * (-9 * ln(0, 3) + 7 * ln(-4, 4) - 3 * G(ln(6, 8), 4))
+    lab = tone.colour(np.clip(L, 1, 99))
+    if draw == 'web':
+        blue = kit['side'].colour(np.clip(kit['side'].light(white) + kit['skin2'][k] * np.clip(white / WHITE_MID, .5, 1.05), 1, 99))
+        return web(k, lab, hand, geo, lit, blue)
+    if draw == 'armour':
+        if k == 'side-left':
+            lab = scale_lab(kit['whole'][k], 1 + np.clip(white - WHITE_MID, -30, 3) * .5 / WHITE_MID)
+            only = G(area((H, W), (np.array(INDEX_ROOT) * Z).tolist()).astype(np.float32), 1)
+            lab = armour(k, lab, hand, kit['tex'], lit, only)
+        else:
+            lab = armour(k, lab, hand, kit['tex'], lit)
     src = kit['thumb']
     for n, m in hand['maps'].items():
-        if t.get('whole') and (n == 't' or (n == 'm' and 'behind' not in hand and hand.get('left'))):
+        if draw == 'armour' and k == 'side-left' and n == 't':
             continue
         along, across, band = m['along'], m['across'], m['band']
         if not band and theme != 'doraemon':  # every fingertip wears the cap
@@ -163,14 +164,21 @@ def dress(k, hand, theme, pics, geo, kit):
         col[m['ys'], m['xs']] = c * m['light'][:, None]
         wt = np.zeros((H, W), np.float32)
         wt[m['ys'], m['xs']] = m['weight']
-        if t.get('whole'):
+        if draw == 'armour':
             wt = np.clip((wt - .5) * 6 + .5, 0, 1)  # a pattern changes hands at one crease, not in a blur
+        if draw == 'armour':  # the finger's armour ends in a joint, not in a blur
+            ring = G(np.clip(1 - np.abs(wt - .5) * 2, 0, 1), 1.2) * (al > 0)
+            lab = scale_lab(lab, 1 - .75 * np.clip(ring * 2, 0, 1))
+            lab = lab * (1 - (wt > .5)[..., None]) + scale_lab(col, 1 - .75 * np.clip(ring * 2, 0, 1)) * (wt > .5)[..., None]
+            continue
         lab = lab * (1 - wt[..., None]) + col * wt[..., None]
+    if draw == 'straps':
+        lab = straps(k, lab, hand, kit['tex'], lit)
     return lab
 
 
-def put_emblem(lab2x, slide, theme, body):
-    """The emblem on the back of the left hand, where the original has it."""
+def emblem_cut(slide, theme, body):
+    """What the original has on the back of the hand: (coverage, soft edge?)."""
     L = to_lab(slide)
     t = THEMES[theme]
     shape = t['emblem']
@@ -185,7 +193,9 @@ def put_emblem(lab2x, slide, theme, body):
         if t.get('skip'):
             off[area(off.shape, t['skip'])] = 0
         off &= (slide[..., 3] > 200).astype(np.uint8)
-        off = cv2.morphologyEx(off, cv2.MORPH_CLOSE, np.ones((9, 9)))
+        if t.get('thick'):  # the emblem, not the thin lines it lies on
+            off = cv2.morphologyEx(off, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (t['thick'],) * 2))
+        off = cv2.morphologyEx(off, cv2.MORPH_CLOSE, np.ones((9, 9) if not t.get('thick') else (3, 3)))
         n, lb, st, _ = cv2.connectedComponentsWithStats(off)
         least = 60 if soft else st[1:, 4].max() * (.9 if t.get('single') else .05)
         off = np.isin(lb, [i for i in range(1, n) if st[i, 4] > least]).astype(np.uint8)
@@ -196,18 +206,30 @@ def put_emblem(lab2x, slide, theme, body):
         else:
             cv2.drawContours(m, cs, -1, 1, -1)
             m = cv2.dilate(m, np.ones((5, 5)))
-    m = np.clip(G(m.astype(np.float32), 5 if soft else 1.1) * 1.15, 0, 1)
+    return np.clip(G(m.astype(np.float32), 5 if soft else 1.1) * 1.15, 0, 1), soft
+
+
+def put_emblem(lab2x, slide, theme, body):
+    """The emblem on the back of the left hand, where the original has it."""
+    m, soft = emblem_cut(slide, theme, body)
     s = .78 * 2
     ex, ey = np.array([.189, .982]) * s, np.array([-.982, .189]) * s
     dx, dy = THEMES[theme].get('shift', (0, 0))
     o = np.array([352 + dx, 262 + dy]) * 2 - ex * 225 - ey * 775
     M = np.float32([[ex[0], ey[0], o[0]], [ex[1], ey[1], o[1]]])
+    return lay_emblem(lab2x, to_lab(slide), m, soft, M)
+
+
+def lay_emblem(lab2x, L, m, soft, M, light=None):
     h, w_ = lab2x.shape[:2]
     mm = cv2.warpAffine(m, M, (w_, h), flags=cv2.INTER_LINEAR)[..., None]
     pic = cv2.warpAffine(L, M, (w_, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     ring = (mm[..., 0] > .1) & (mm[..., 0] < .6)
     if soft:  # the leather around the emblem meets the hand's own tone
         pic = pic + np.median(lab2x[ring], 0) - np.median(pic[ring], 0)
+    if light is not None:  # in the light and shade of the hand it lies on
+        a = G(lab2x[..., 0].astype(np.float32) * light, 14) / np.maximum(G(light, 14), 1e-2)
+        pic = scale_lab(pic, np.clip(a / max(np.median(a[mm[..., 0] > .5]), 1), .6, 1.15))
     drop = (not soft) * G(np.roll(mm[..., 0], (3, 3), (0, 1)), 3) * (1 - mm[..., 0]) * .12
     return scale_lab(lab2x, 1 - drop) * (1 - mm) + pic * mm
 
@@ -233,9 +255,9 @@ def make(theme, slide, landscape, hands, template=None):
     geo = geometry()
     lead = t['lead']
     pics = {'slide': slide[:1280], 'landscape': landscape}
-    body = body_colour(pics[lead], lead)
-    kit = dict(tone=Tone(pics[lead], lead, body), thumb=Thumb(pics[lead], lead + '-left'), whole={}, skin={})
-    poses = [t.get('cover', 'landscape')]
+    body = body_colour(pics[lead], lead, t.get('toned'))
+    kit = dict(tone=Tone(pics[lead], lead, body, t.get('toned')), thumb=Thumb(pics[lead], lead + '-left'), whole={}, skin={})
+    poses = t.get('poses') or [t.get('cover', 'landscape')]
     out = {}
     if theme == 'doraemon':  # the approved template; only the pocket on the back of the hand was missing
         for f in ('side-right-front', 'side-right-back', 'corner-right-front', 'corner-right-back', 'side-left'):
@@ -244,24 +266,35 @@ def make(theme, slide, landscape, hands, template=None):
                 p[..., :3] = to_rgb(put_emblem(to_lab(p), pics['slide'], theme, body_colour(pics['slide'], 'slide')))
             out[f] = (p[..., :3], p[..., 3] / 255)
         return out
+    draw = t.get('draw')
+    kit['thumb'].stop = t.get('stop')
+    if draw in ('straps', 'armour'):
+        pose, path, half, trim = t['piece']
+        kit['tex'] = strip(to_lab(pics[pose]), path, half)[trim[0]:trim[1], trim[2]:trim[3]].astype(np.float32)
+        if draw == 'armour':  # a wider plate needs a tighter streak of light to shine like the small one
+            top = np.percentile(kit['tex'][..., 0], 97)
+            kit['tex'] *= np.clip(kit['tex'][..., :1] / top, .1, 1.1) ** np.float32([.6, .3, .3])
+    if draw == 'web':
+        blue = np.median(to_lab(pics[lead])[area(pics[lead].shape[:2], t['side'])], 0)
+        kit['side'], kit['skin2'] = Tone(pics[lead], lead, blue, t['side']), {}
+        kit['side'].at *= 1.35
+        side = leather_sources(pics, [lead], blue, 10, t['side'])
     for k, h in hands.items():
         H, W = h['whole']['alpha'].shape
         h['whole']['left'] = k == 'side-left'
-        if t.get('whole'):
-            args = geo, h['whole'], pics, t.get('sleeve', (0,))[0], t.get('depth')
-            kit['whole'][k] = whole_drawing(k, *args)
-            if k == 'side-left':
-                join = np.clip((np.arange(W) / Z - 425) / 8, 0, 1)[None, :, None] * (np.arange(H) / Z < 250)[:, None, None]
-                kit['whole'][k] = kit['whole'][k] * (1 - join) + whole_drawing('index', *args) * join
-        else:
-            f = 1.6 / Z
-            hh, ww = int(H * f) + 2, int(W * f) + 2
-            need = cv2.dilate(cv2.resize(h['whole']['alpha'], (ww, hh), interpolation=cv2.INTER_NEAREST), np.ones((9, 9))) > 0
-            cx, cy, ang, mir = FIRST[k]
-            skin, left = cached_cover(leather_sources(pics, poses, body, t.get('calm', 14), t.get('leather')), need, SEED[k], (cx * 1.6, cy * 1.6, ang, mir))
-            if left:
-                raise SystemExit(f'{theme} {k}: {left} px of the palm not covered')
-            kit['skin'][k] = cv2.resize(skin, (int(round(ww / f)), int(round(hh / f))), interpolation=cv2.INTER_CUBIC)[:H, :W]
+        if draw == 'armour' and k == 'side-left':
+            kit['whole'][k] = whole_drawing(k, geo, h['whole'], pics, t['sleeve'][0])
+        f = 1.6 / Z
+        hh, ww = int(H * f) + 2, int(W * f) + 2
+        need = cv2.dilate(cv2.resize(h['whole']['alpha'], (ww, hh), interpolation=cv2.INTER_NEAREST), np.ones((9, 9))) > 0
+        cx, cy, ang, mir = FIRST[k]
+        skin, left = (np.zeros((hh, ww), np.float32), 0) if draw == 'armour' else cached_cover(leather_sources(pics, poses, body, t.get('calm', 14), t.get('leather'), draw == 'web'), need, SEED[k], (cx * 1.6, cy * 1.6, ang, mir))
+        if left:
+            raise SystemExit(f'{theme} {k}: {left} px of the palm not covered')
+        kit['skin'][k] = cv2.resize(skin, (int(round(ww / f)), int(round(hh / f))), interpolation=cv2.INTER_CUBIC)[:H, :W]
+        if draw == 'web':
+            skin, left = cached_cover(side, need, SEED[k] + 1, (cx * 1.6, cy * 1.6, ang, mir))
+            kit['skin2'][k] = cv2.resize(skin, (int(round(ww / f)), int(round(hh / f))), interpolation=cv2.INTER_CUBIC)[:H, :W]
         w2, h2 = W // Z * 2, H // Z * 2
         small = lambda a: cv2.resize(a, (w2, h2), interpolation=cv2.INTER_AREA)
         front = small(dress(k, h['whole'], theme, pics, geo, kit))
