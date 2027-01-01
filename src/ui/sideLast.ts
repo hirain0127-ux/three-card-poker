@@ -3,7 +3,7 @@ import { hbCartoonHand, hbGloveAlignment, hbSqueezeHandsMode } from '../../casin
 import { gloveOverlayBox, hasGloveTheme, splitGloveThemeTexture } from '../../casino-integration/gloveThemes';
 import { handPlacement } from '../../casino-integration/pokerOriginal/uth/ui/squeezeLayout';
 import type { Card } from '../rules/cards';
-import { sideFace } from '../sideSqueeze/cardFace';
+import { sideFace, turnsForSide } from '../sideSqueeze/cardFace';
 import {
   cornerShown,
   createSideState,
@@ -141,6 +141,8 @@ export class SideLast {
       const shown = Math.max(0, t * 2 - 1);
       this.placeHands(AWAY.left * (1 - shown), AWAY.right * (1 - shown), shown);
     }, () => {
+      // 第三張這時整張蓋著，轉過來看不見
+      images[0]!.setRotation(turnsForSide(card) ? Math.PI : 0);
       this.busy = false;
       this.entering = false;
       this.layout();
@@ -197,6 +199,7 @@ export class SideLast {
     this.entering = false;
     this.card = null;
     this.patch.setVisible(false);
+    this.cards.images[0]!.setRotation(0);
     for (const hand of Object.values(this.hands)) {
       hand?.setVisible(false);
     }

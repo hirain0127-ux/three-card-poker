@@ -18,6 +18,7 @@ vi.mock('../src/ui/widgets', () => ({
 }));
 
 const { SqueezeView } = await import('../src/ui/squeezeView');
+const { numberRatioFor } = await import('../src/game/squeeze');
 const { SIDE_CARD } = await import('../src/ui/sideLayout');
 
 type Handler = (pointer: unknown) => void;
@@ -86,11 +87,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-function setup(second: Card = { rank: 9, suit: 'c' }, lifted = true) {
+function setup(seen: Card = { rank: 9, suit: 'c' }, lifted = true, last: Card = { rank: 8, suit: 's' }) {
   const scene = new FakeScene();
   const onDone = vi.fn();
   const view = new SqueezeView(scene as never, { table: { x: 0, y: 0 }, tableGap: 10, onDone });
-  view.open([{ rank: 13, suit: 'h' }, second, { rank: 8, suit: 's' }], 'red');
+  view.open([{ rank: 13, suit: 'h' }, seen, last], 'red');
   if (lifted) scene.play();
   const layer = scene.made.find(({ children }) => children.filter(({ texture }) => texture === 'squeeze-card-shadow').length >= 3)!;
   const card = (texture: string) => layer.children.find((child) => child.texture === texture)!;
@@ -121,7 +122,7 @@ function setup(second: Card = { rank: 9, suit: 'c' }, lifted = true) {
   /** 橫拉到看見第二張。 */
   const seeSecond = () => {
     press();
-    for (let i = 0; i < 20; i += 1) move(2);
+    for (let i = 0; i < 30; i += 1) move(2);
     release();
   };
   const enterLast = () => {
@@ -141,7 +142,7 @@ function setup(second: Card = { rank: 9, suit: 'c' }, lifted = true) {
     .filter(({ texture, visible, alpha }) => /^(last-hand|glove-theme-(portrait|landscape))/.test(texture) && visible && alpha > 0);
   return { scene, view, onDone, layer, press, move, release, enterLast, seeSecond, doubleTap, next, swipe, hands,
     hint: () => scene.made.find(({ kind }) => kind === 'label')!.text,
-    get third() { return card('large-8s'); }, get second() { return card('large-9c'); }, get first() { return card('large-13h'); } };
+    get third() { return card(`large-${last.rank}${last.suit}`); }, get second() { return card(`large-${seen.rank}${seen.suit}`); }, get first() { return card('large-13h'); } };
 }
 
 describe('squeezing the last card from the side', () => {
@@ -262,17 +263,42 @@ describe('changing the way the last card is squeezed', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the second card first when it has not been seen yet', () => {
-    const { doubleTap, scene, layer, first, second } = setup();
+  it('pulls only to the whole number of the second card when it has not been seen yet, then gathers', () => {
+    const { doubleTap, scene, layer, first, second, third } = setup({ rank: 10, suit: 'c' });
     doubleTap();
     const spread = scene.tweened.shift()!;
-    spread.targets.progress = 1;
-    spread.onUpdate!();
-    expect(first.x - second.x).toBeGreaterThan(200);
+    let furthest = 0;
+    for (const progress of [0.3, 0.7, 1]) {
+      spread.targets.progress = progress;
+      spread.onUpdate!();
+      furthest = Math.max(furthest, first.x);
+      // 第三張一點都不能露
+      expect(second.x - third.x).toBe(0);
+    }
+    expect(furthest).toBeCloseTo(472 * numberRatioFor(10), 6);
+    expect(furthest).toBeLessThan(472 * 0.16);
     spread.onComplete!();
+    const look = scene.tweened[0] as unknown as { duration: number };
+    expect(look.duration).toBe(500);
     scene.play();
     expect(layer.rotation).toBeCloseTo(LANDSCAPE, 6);
     expect([first.x, first.y]).toEqual([0, 0]);
+  });
+
+  it('gathers straight away when the second number can already be seen', () => {
+    const { seeSecond, doubleTap, scene, first, layer } = setup();
+    seeSecond();
+    const seen = first.x;
+    expect(seen).toBeGreaterThan(0);
+    now += 1000;
+    doubleTap();
+    const gather = scene.tweened.at(-1)!;
+    for (const progress of [0.1, 0.5, 0.9]) {
+      gather.targets.progress = progress;
+      gather.onUpdate!();
+      expect(first.x).toBeLessThan(seen);
+    }
+    expect(layer.rotation).toBeGreaterThan(0);
   });
 
   it('opens at once when the corner of the third card has already been seen', () => {
@@ -353,6 +379,37 @@ describe('changing the way the last card is squeezed', () => {
     now += 1000;
     next();
     expect([first, second, third].map(({ x, y }) => [x, y])).toEqual([[0, 0], [0, 0], [0, 0]]);
+  });
+
+  it('turns the 7 round only in the side squeeze, out of sight, and back on the way to the table', () => {
+    const { seeSecond, next, scene, doubleTap, press, move, third, first, second, layer } = setup(undefined, true, { rank: 7, suit: 's' });
+    seeSecond();
+    next();
+    expect(third.rotation).toBe(0);
+    doubleTap();
+    for (let tween = scene.tweened.shift(); tween; tween = scene.tweened.shift()) {
+      tween.targets.progress = 0.5;
+      tween.onUpdate?.();
+      if (third.rotation !== 0) expect([third.x, third.y, first.x, first.y]).toEqual([0, 0, 0, 0]);
+      tween.targets.progress = 1;
+      tween.onUpdate?.();
+      tween.onComplete?.();
+    }
+    expect(layer.rotation).toBeCloseTo(SIDE, 6);
+    expect(Math.abs(third.rotation)).toBeCloseTo(Math.PI, 6);
+    expect([first.rotation, second.rotation]).toEqual([0, 0]);
+    now += 1000;
+    press();
+    for (let i = 0; i < 20; i += 1) move(3);
+    scene.openAll();
+    const back = scene.tweened.find(({ targets }) => (targets as unknown) === third) as unknown as { rotation: number };
+    expect(back.rotation).toBe(0);
+  });
+
+  it('leaves an 8 the way it was dealt', () => {
+    const { enterLast, third } = setup();
+    enterLast();
+    expect(third.rotation).toBe(0);
   });
 
   it('covers the third card before the hands let go of its corner', () => {
