@@ -118,8 +118,8 @@ export function cornerPatch(face: SideFace, pull: number, stack = STACK_RIGHT): 
   return patchOver(cornerCover(face), face, pull, stack);
 }
 
-/** 上牌邊線和影子的寬度，遮片不蓋到它。 */
-export const CARD_EDGE = 3;
+/** 上牌邊線的寬度，遮片不蓋到它；再寬就會漏出中間花色。 */
+export const CARD_EDGE = 1;
 
 /** 咪角只看角標：已經從疊牌底下出來的中間花色用同紙色蓋住（10 在角標露完之前就會出來一點）。 */
 export function middlePatch(face: SideFace, pull: number, stack = CORNER_STACK_RIGHT): Patch | null {
