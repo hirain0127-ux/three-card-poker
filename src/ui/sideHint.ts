@@ -1,0 +1,18 @@
+/** 邊咪的提示文字。只看拉了多少，不看牌，才不會洩漏點數。 */
+import type { SidePhase } from '../sideSqueeze/core';
+
+/** 第二行的問句；要換文案只改這裡（決策者 2027-01-01 18:54）。 */
+export const SIDE_ASK = '吹？還是頂？';
+
+/** 有沒有第四種「咪角」。還沒做，邊咪點兩下是開牌；做好後改成 true，並接上切換。 */
+export const HAS_CORNER_SQUEEZE: boolean = false;
+
+const PULL: Record<SidePhase, string> = {
+  sides: '往右慢慢拉，先看兩邊',
+  first: '再拉，看中間有沒有',
+  second: '再拉，中間還有沒有',
+};
+
+export function sideHint(phase: SidePhase, hasCorner = HAS_CORNER_SQUEEZE): string {
+  return `${PULL[phase]}\n${SIDE_ASK}\n${hasCorner ? '點兩下 咪角' : '點兩下開牌'}`;
+}
