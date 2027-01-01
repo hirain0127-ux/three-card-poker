@@ -31,8 +31,7 @@ import { HAND_SPRITES, type HandName } from './hands';
 import { eventTime } from './eventTime';
 import { RENDER_SCALE } from './hiDpi';
 import { SideLast } from './sideLast';
-import { HAS_CORNER_SQUEEZE, LAST_HINT, SIDE_HINTS, SLIDE_HINTS } from './sideHint';
-import { SIDE_CARD } from './sideLayout';
+import { HAS_CORNER_SQUEEZE, LAST_HINT, SLIDE_HINTS } from './sideHint';
 import { HintArrow } from './hintArrow';
 import { HINT_LINE, HINT_PAD, HINT_SIZE, fitHint, guideArea, hintX, type HintKind } from './hintLayout';
 import { reducedMotion } from './jpCelebration';
@@ -861,16 +860,15 @@ export class SqueezeView {
       hint.setLineSpacing(size * HINT_LINE - hint.style.getTextMetrics().fontSize);
     };
     setSize(full);
-    const lines = kind === 'side' ? SIDE_HINTS : (kind === 'corner' ? [text] : SLIDE_HINTS).map((each) => ({ text: each, from: 0 }));
+    const lines = kind === 'slide' || kind === 'last' ? SLIDE_HINTS : [text];
     const measured = lines.map((line) => {
-      hint.setText(line.text);
-      return { width: hint.width, height: hint.height, shift: line.from * SIDE_CARD.length };
+      hint.setText(line);
+      return { width: hint.width, height: hint.height };
     });
     const scaled = (length: number, pad: number, size: number): number => ((length - pad * 2) * size) / full + pad * 2;
-    const { size, top } = fitHint(kind, (each) => measured.map(({ width, height, shift }) => ({
+    const { size, top } = fitHint(kind, (each) => measured.map(({ width, height }) => ({
       width: scaled(width, HINT_PAD.x, each),
       height: scaled(height, HINT_PAD.y, each),
-      shift,
     })));
     setSize(size);
     this.hintTop = top;
