@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_WIDTH } from '../src/config/game';
 import { RANKS, SUITS, type Rank } from '../src/rules/cards';
-import { sideFace, turnsForSide } from '../src/sideSqueeze/cardFace';
+import { sideFace, uprightFace } from '../src/sideSqueeze/cardFace';
 import { DEFAULT_SIDE_CONFIG, revealSteps, turnedFace } from '../src/sideSqueeze/core';
 import { REVEAL_SHIFT, SIDE_CARD, SIDE_COVERS, SIDE_ZOOM, pullOf, cornerPatch, sidePose } from '../src/ui/sideLayout';
 
@@ -82,6 +82,7 @@ describe('the paper patch over the corner that comes out first', () => {
 });
 
 describe('which way round the third card lies', () => {
+  const CARD_MIDDLE = uprightFace({ rank: 7, suit: 's' }).height / 2;
   const middles = (rank: Rank) =>
     revealSteps(sideFace({ rank, suit: 's' })).filter(({ kind }) => kind === 'middle').map(({ from }) => from);
 
@@ -96,18 +97,37 @@ describe('which way round the third card lies', () => {
     expect(middles(8)[1]).toBeGreaterThan(second!.at);
   });
 
-  it('turns the 7 and nothing else', () => {
-    for (const suit of SUITS) {
-      expect(RANKS.filter((rank) => turnsForSide({ rank, suit }))).toEqual([7]);
+  // 決策者 2027-01-01 20:09：所有牌都轉，最終方向跟 7 一致
+  it('turns every card round, whatever the rank and suit', () => {
+    for (const rank of RANKS) {
+      for (const suit of SUITS) {
+        const card = { rank, suit };
+        expect(sideFace(card)).toEqual(turnedFace(uprightFace(card)));
+      }
     }
   });
 
-  it('needs no turn for the others: turned round, their middle pips come out at the same places', () => {
-    for (const rank of RANKS.filter((each) => each !== 7 && each <= 10)) {
-      const face = sideFace({ rank, suit: 's' });
-      const middle = (from: typeof face) =>
-        revealSteps(from).filter(({ kind }) => kind === 'middle').map(({ from: at }) => Number(at.toFixed(6)));
-      expect(middle(turnedFace(face))).toEqual(middle(face));
+  // 決策者 2027-01-01 20:10：7 已經是對的，不能再轉一次
+  it('leaves the 7 as it was, with its single middle pip coming out at about 26%', () => {
+    for (const suit of SUITS) {
+      const card = { rank: 7, suit } as const;
+      const [pip] = sideFace(card).marks.filter(({ kind }) => kind === 'middle');
+      const [dealt] = uprightFace(card).marks.filter(({ kind }) => kind === 'middle');
+      expect((dealt!.box.top + dealt!.box.bottom) / 2).toBeLessThan(CARD_MIDDLE);
+      expect((pip!.box.top + pip!.box.bottom) / 2).toBeGreaterThan(CARD_MIDDLE);
+    }
+    expect(middles(7)[0]).toBeCloseTo(0.256, 3);
+  });
+
+  it('does not change when the pips of the other cards come out', () => {
+    const steps = (face: ReturnType<typeof sideFace>) =>
+      revealSteps(face).map(({ kind, count, from }) => [kind, count, Number(from.toFixed(6))]);
+    for (const rank of RANKS.filter((each) => each !== 7)) {
+      for (const suit of SUITS) {
+        // 黑桃 A 是整片圖樣、偏上，轉了會提早
+        if (rank === 14 && suit === 's') continue;
+        expect(steps(sideFace({ rank, suit }))).toEqual(steps(uprightFace({ rank, suit })));
+      }
     }
   });
 });
