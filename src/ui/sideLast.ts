@@ -13,10 +13,10 @@ import {
   sidePhase,
   tickSide,
   type SideOpening,
-  type SidePhase,
   type SideState,
 } from '../sideSqueeze/core';
 import { PAPER } from './cardArt/pen';
+import { sideHint } from './sideHint';
 import { REVEAL_SHIFT, SIDE_CARD, SIDE_COVER, SIDE_COVERS, SIDE_ZOOM, cornerPatch, pullOf, sidePose } from './sideLayout';
 
 /** 收攏後把牌放下來：只往下這麼一點，不轉、不飛（決策者 2027-01-01 18:40）。 */
@@ -56,13 +56,6 @@ const HANDS = {
   },
 } as const;
 type Side = keyof typeof HANDS;
-
-/** 提示只看拉了多少，不看牌，才不會洩漏點數。 */
-const HINTS: Record<SidePhase, string> = {
-  sides: '往右慢慢拉，先看兩邊\n點兩下開牌',
-  first: '再拉，看中間有沒有\n點兩下開牌',
-  second: '再拉，中間還有沒有\n點兩下開牌',
-};
 
 /** SqueezeView 交給邊咪用的牌組；圖依疊放順序是第三張、第二張、第一張。 */
 export interface SideCards {
@@ -127,7 +120,7 @@ export class SideLast {
     this.state = createSideState();
     this.run += 1;
     this.entering = true;
-    this.onHint(HINTS.sides);
+    this.onHint(sideHint('sides'));
     this.sizeHands();
     // 第三張這時整張蓋著，轉過來看不見
     images[0]!.setRotation(turnsForSide(card) ? Math.PI : 0);
@@ -225,7 +218,7 @@ export class SideLast {
     this.place(0, 0, (this.state.pull * SIDE_CARD.length) / SIDE_CARD.scale);
     this.placeHands(left * SIDE_CARD.length, right * SIDE_CARD.length, 1);
     this.layoutPatch();
-    this.onHint(HINTS[sidePhase(this.state)]);
+    this.onHint(sideHint(sidePhase(this.state)));
   }
 
   private layoutPatch(): void {

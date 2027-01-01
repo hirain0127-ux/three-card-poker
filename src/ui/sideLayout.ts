@@ -32,6 +32,11 @@ export function sidePose(): { x: number; y: number; rotation: number; scale: num
   return { x: STACK_RIGHT - LENGTH / 2, y: 620 + DESIGN_OFFSET_Y, rotation: -Math.PI / 2, scale: SCALE };
 }
 
+/** 提示框中心的 y：跟其他咪法一樣高；矮螢幕放不下三行時往下移，上緣不出畫面。 */
+export function sideHintY(height: number, offset = DESIGN_OFFSET_Y): number {
+  return Math.max(112 + offset, height / 2 + 8);
+}
+
 /** 揭曉時整組往左移這麼多，抽出來的第三張剛好在畫面正中間。 */
 export const REVEAL_SHIFT = 360 - (STACK_RIGHT + LENGTH / 2);
 

@@ -31,6 +31,7 @@ import { HAND_SPRITES, type HandName } from './hands';
 import { eventTime } from './eventTime';
 import { RENDER_SCALE } from './hiDpi';
 import { SideLast } from './sideLast';
+import { sideHintY } from './sideLayout';
 import { TableGestures } from './tableGestures';
 import { addButton, addLabel } from './widgets';
 import { hbCartoonHand, hbGloveAlignment, hbSqueezeHandsMode } from '../../casino-integration/pokerOriginal/hbStorage';
@@ -73,6 +74,9 @@ const COVER_MS = 140;
 
 /** 提示字在 390 寬的手機上約 24px。 */
 const HINT_SIZE = 44;
+/** 邊咪的提示字比較大，390 寬的手機上約 28px（決策者 2027-01-01 18:54）。 */
+const SIDE_HINT_SIZE = 52;
+const HINT_Y = 112 + DESIGN_OFFSET_Y;
 const HINT_CHANGE = '點兩下換咪牌方式';
 const LAST_HINT = `往下拉，先看邊上花色\n${HINT_CHANGE}`;
 
@@ -154,6 +158,7 @@ export class SqueezeView {
   private themeBase = { x: 0, y: 0 };
   private readonly handBase = new Map<HandName, { x: number; y: number }>();
   private readonly hint: Phaser.GameObjects.Text;
+  private hintSize = HINT_SIZE;
   private readonly openAll: Phaser.GameObjects.Container;
   /** 橫拉時原本的快速往右滑。 */
   private readonly fling = new FlingTracker();
@@ -234,7 +239,7 @@ export class SqueezeView {
       this.themeRight = layers ? layer(layers.right) : undefined;
     }
     this.lastHands = this.makeLastHands();
-    this.hint = addLabel(scene, GAME_WIDTH / 2, 112 + DESIGN_OFFSET_Y, '', HINT_SIZE, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
+    this.hint = addLabel(scene, GAME_WIDTH / 2, HINT_Y, '', HINT_SIZE, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
     // 上限跟牌桌下排一起預留系統導覽安全距離（2026-12-31 上移
     // 88 單位）：短舞台上全部打開鍵不再貼底被導覽列壓住；長舞台
     // 本來就停在設計位置，不受影響。
@@ -242,7 +247,7 @@ export class SqueezeView {
     this.side = new SideLast(
       scene,
       { layer: this.cardLayer, images: this.cardImages, shadows: this.shadows },
-      (text) => this.hint.setText(text),
+      (text) => this.setHint(text, SIDE_HINT_SIZE),
       () => this.runPending(),
       () => this.finish(),
     );
@@ -703,7 +708,7 @@ export class SqueezeView {
     this.dragging = false;
     this.lastProgress = 0;
     this.scene.tweens.killTweensOf(this.cardLayer);
-    this.hint.setText(LAST_HINT);
+    this.setHint(LAST_HINT);
     const pose = lastPose();
     const from = {
       card1X: this.state.card1X,
@@ -774,7 +779,7 @@ export class SqueezeView {
     });
     this.setSlideHandsAlpha(0);
     this.layoutLastHands(1, pose.x, pose.y, ox, oy);
-    this.hint.setText(LAST_HINT);
+    this.setHint(LAST_HINT);
   }
 
   private onRelease(pointer: Phaser.Input.Pointer): void {
@@ -818,7 +823,16 @@ export class SqueezeView {
       const follow = MOVING_HANDS.has(name) ? 1 : 0;
       image.setPosition(base.x + handX * follow, base.y);
     });
-    this.hint.setText(this.hintText());
+    this.setHint(this.hintText());
+  }
+
+  private setHint(text: string, size = HINT_SIZE): void {
+    if (size !== this.hintSize) {
+      this.hintSize = size;
+      this.hint.setFontSize(size).setLineSpacing(size === SIDE_HINT_SIZE ? 4 : 0);
+    }
+    this.hint.setText(text);
+    this.hint.setPosition(GAME_WIDTH / 2, size === SIDE_HINT_SIZE ? sideHintY(this.hint.height) : HINT_Y);
   }
 
   private hintText(): string {
