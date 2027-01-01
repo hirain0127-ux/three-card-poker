@@ -22,6 +22,7 @@ const { SqueezeView } = await import('../src/ui/squeezeView');
 const { numberRatioFor } = await import('../src/game/squeeze');
 const { CORNER_STACK_RIGHT, SIDE_CARD, sidePose } = await import('../src/ui/sideLayout');
 const { CROSS } = await import('../src/ui/cornerMove');
+const { guideFrame } = await import('../src/ui/hintArrow');
 
 type Handler = (pointer: unknown) => void;
 type Tween = { targets: { progress: number }; duration?: number; onUpdate?: () => void; onComplete?: () => void };
@@ -48,6 +49,7 @@ class FakeObject {
   constructor(readonly kind: string, public texture = '', readonly children: FakeObject[] = []) {}
   setPosition(x: number, y: number) { this.x = x; this.y = y; return this; }
   setX(x: number) { this.x = x; return this; }
+  setY(y: number) { this.y = y; return this; }
   setAlpha(alpha: number) { this.alpha = alpha; return this; }
   setVisible(visible: boolean) { this.visible = visible; return this; }
   setTexture(texture: string) { this.texture = texture; return this; }
@@ -158,6 +160,7 @@ function setup(seen: Card = { rank: 9, suit: 'c' }, lifted = true, last: Card = 
     .filter(({ texture, visible, alpha }) => /^(side|corner)-hand-/.test(texture) && visible && alpha > 0);
   return { scene, view, onDone, layer, press, move, release, enterLast, seeSecond, doubleTap, next, swipe, hands,
     hint: () => scene.made.find(({ kind }) => kind === 'label')!.text,
+    arrow: () => scene.made.find(({ texture }) => texture === 'hint-arrow')!,
     label: () => scene.made.find(({ kind }) => kind === 'label')!,
     get third() { return card(`large-${last.rank}${last.suit}`); }, get second() { return card(`large-${seen.rank}${seen.suit}`); }, get first() { return card('large-13h'); } };
 }
@@ -548,7 +551,7 @@ describe('changing the way the last card is squeezed', () => {
 
   it('tells the player about the double tap in every way', () => {
     const { seeSecond, next, hint } = setup();
-    expect(hint()).toContain('往右滑開');
+    expect(hint()).not.toContain('往右');
     seeSecond();
     expect(hint()).toContain('點兩下換咪牌方式');
     next();
@@ -593,7 +596,9 @@ describe('changing the way the last card is squeezed', () => {
       expect({ size: label().fontSize, y: label().y }).toEqual(usual);
       next();
       // 測試環境是 375x667 的矮畫面，四行縮到剛好不碰手；放得下時是 52（見 hintLayout）
-      const { fontSize, y } = label();
+      const { fontSize } = label();
+      const top = () => label().y - label().height / 2;
+      const y = top();
       expect(fontSize).toBeGreaterThanOrEqual(40);
       const texts = [label().text];
       now += 1000;
@@ -601,7 +606,8 @@ describe('changing the way the last card is squeezed', () => {
       for (let i = 0; i < 20; i += 1) {
         move(8);
         texts.push(label().text);
-        expect([label().fontSize, label().y]).toEqual([fontSize, y]);
+        expect(label().fontSize).toBe(fontSize);
+        expect(top()).toBeCloseTo(y, 6);
       }
       scene.openAll();
       scene.play();
@@ -612,6 +618,105 @@ describe('changing the way the last card is squeezed', () => {
     });
     expect(shown[0]).toEqual(shown[1]);
     expect(shown[0]!.every((text) => text.includes('吹？還是頂？'))).toBe(true);
+  });
+});
+
+// 決策者 2027-01-01 22:03、22:04
+describe('the arrow that shows which way to pull', () => {
+  const pass = (table: ReturnType<typeof setup>, ms: number) => { now += ms; table.view.update(); };
+  const toCorner = (table: ReturnType<typeof setup>) => { now += 1000; table.next(); };
+  const ENTER = {
+    slide: () => undefined,
+    last: (table: ReturnType<typeof setup>) => { table.seeSecond(); table.next(); },
+    side: (table: ReturnType<typeof setup>) => table.enterLast(),
+    corner: (table: ReturnType<typeof setup>) => { table.enterLast(); toCorner(table); },
+  };
+  const KINDS = ['slide', 'last', 'side', 'corner'] as const;
+
+  it.each(KINDS)('slides in the %s squeeze on entering, and fades out after about 1.5 s', (kind) => {
+    const table = setup();
+    ENTER[kind](table);
+    const arrow = table.arrow();
+    expect([arrow.visible, Math.abs(arrow.rotation)]).toEqual([true, kind === 'last' ? Math.PI / 2 : 0]);
+    pass(table, 200);
+    const from = { x: arrow.x, y: arrow.y };
+    pass(table, 300);
+    // 沿著拉的方向走
+    expect(arrow.x > from.x).toBe(kind !== 'last');
+    expect(arrow.y > from.y).toBe(kind === 'last');
+    pass(table, 980);
+    expect([arrow.visible, arrow.alpha]).toEqual([true, 1]);
+    pass(table, 120);
+    expect(arrow.visible).toBe(true);
+    expect(arrow.alpha).toBeLessThan(0.7);
+    pass(table, 200);
+    expect(arrow.visible).toBe(false);
+    pass(table, 5000);
+    expect(arrow.visible).toBe(false);
+  });
+
+  it.each(KINDS)('goes at once when the finger starts to pull in the %s squeeze, and stays away for the rest of the hand', (kind) => {
+    const table = setup();
+    ENTER[kind](table);
+    pass(table, 300);
+    table.press(300, 700);
+    expect(table.arrow().visible).toBe(true);
+    table.move(kind === 'last' ? 0 : 10, kind === 'last' ? 10 : 0);
+    expect(table.arrow().visible).toBe(false);
+    table.move(-10, 0);
+    table.release();
+    pass(table, 300);
+    expect(table.arrow().visible).toBe(false);
+  });
+
+  it('comes once in each squeeze of a hand, and again in the next hand', () => {
+    const table = setup();
+    const starts: number[] = [];
+    let before = false;
+    const play = () => {
+      for (const step of [() => table.seeSecond(), () => table.next(), () => table.next(), () => toCorner(table)]) {
+        for (let i = 0; i < 100; i += 1) {
+          pass(table, 20);
+          const { visible, rotation } = table.arrow();
+          if (visible && !before) starts.push(Math.round(Math.abs(rotation)));
+          before = visible;
+        }
+        step();
+      }
+      pass(table, 20);
+      if (table.arrow().visible) starts.push(0);
+      pass(table, 5000);
+      before = false;
+    };
+    play();
+    // 往右咪、往下咪、邊咪、咪角各一次
+    expect(starts).toEqual([0, 2, 0, 0]);
+    table.scene.openAll();
+    table.scene.play();
+    expect(table.arrow().visible).toBe(false);
+    table.view.hide();
+    table.view.open([{ rank: 2, suit: 'h' }, { rank: 3, suit: 'c' }, { rank: 4, suit: 's' }], 'red');
+    expect(table.arrow().visible).toBe(false);
+    table.scene.play();
+    expect(table.arrow().visible).toBe(true);
+  });
+
+  it('leaves with the squeeze when the cards are opened or the next squeeze starts', () => {
+    const table = setup();
+    expect(table.arrow().visible).toBe(true);
+    table.doubleTap();
+    expect(table.arrow().visible).toBe(false);
+    const other = setup();
+    other.scene.openAll();
+    expect(other.arrow().visible).toBe(false);
+  });
+
+  it('stands still when the phone asks for less motion, and fades out at the same time', () => {
+    const spots = [0, 200, 700, 1400].map((ms) => guideFrame(ms, true)!);
+    expect(new Set(spots.map(({ at }) => at)).size).toBe(1);
+    expect(spots.slice(1).every(({ alpha }) => alpha === 1)).toBe(true);
+    expect(guideFrame(1600, true)!.alpha).toBeLessThan(0.7);
+    expect(guideFrame(1750, true)).toBeNull();
   });
 });
 
