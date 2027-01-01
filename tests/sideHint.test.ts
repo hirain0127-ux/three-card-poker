@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FAST_OPEN, HAS_CORNER_SQUEEZE, SIDE_ASK, sideHint } from '../src/ui/sideHint';
+import { CORNER_HINT, FAST_OPEN, HAS_CORNER_SQUEEZE, SIDE_ASK, sideHint } from '../src/ui/sideHint';
 import { SIDE_CARD, hintY, sidePose } from '../src/ui/sideLayout';
 
 describe('the hint of the side squeeze', () => {
@@ -12,9 +12,11 @@ describe('the hint of the side squeeze', () => {
     expect(FAST_OPEN).toBe('快速拉 直接開牌');
   });
 
-  it('says what a double tap does now, and what it will do once there is a corner squeeze', () => {
-    expect(HAS_CORNER_SQUEEZE).toBe(false);
-    expect(sideHint('sides')).toMatch(/\n點兩下開牌\n快速拉 直接開牌$/);
+  it('says what a double tap does, with and without a corner squeeze', () => {
+    expect(HAS_CORNER_SQUEEZE).toBe(true);
+    expect(sideHint('sides')).toBe(sideHint('sides', true));
+    expect(CORNER_HINT).toBe('點兩下開牌\n快速拉 直接開牌');
+    expect(sideHint('sides', false)).toMatch(/\n點兩下開牌\n快速拉 直接開牌$/);
     expect(sideHint('sides', true)).toMatch(/\n點兩下 咪角\n快速拉 直接開牌$/);
   });
 

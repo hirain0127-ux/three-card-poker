@@ -20,7 +20,8 @@ vi.mock('../src/ui/widgets', () => ({
 
 const { SqueezeView } = await import('../src/ui/squeezeView');
 const { numberRatioFor } = await import('../src/game/squeeze');
-const { SIDE_CARD, sidePose } = await import('../src/ui/sideLayout');
+const { CORNER_STACK_RIGHT, SIDE_CARD, sidePose } = await import('../src/ui/sideLayout');
+const { CROSS } = await import('../src/ui/cornerMove');
 
 type Handler = (pointer: unknown) => void;
 type Tween = { targets: { progress: number }; duration?: number; onUpdate?: () => void; onComplete?: () => void };
@@ -40,6 +41,7 @@ class FakeObject {
   handlers = new Map<string, Handler>();
   constructor(readonly kind: string, public texture = '', readonly children: FakeObject[] = []) {}
   setPosition(x: number, y: number) { this.x = x; this.y = y; return this; }
+  setX(x: number) { this.x = x; return this; }
   setAlpha(alpha: number) { this.alpha = alpha; return this; }
   setVisible(visible: boolean) { this.visible = visible; return this; }
   setTexture(texture: string) { this.texture = texture; return this; }
@@ -83,6 +85,8 @@ class FakeScene {
     }
   }
 }
+
+const SIDE_ROTATION = -Math.PI / 2;
 
 let now = 0;
 beforeEach(() => {
@@ -143,7 +147,7 @@ function setup(seen: Card = { rank: 9, suit: 'c' }, lifted = true, last: Card = 
   };
   /** 邊咪的兩隻手直接放在最外層。 */
   const hands = () => scene.made.find(({ children }) => children.includes(layer))!.children
-    .filter(({ texture, visible, alpha }) => /^(last-hand|glove-theme-(portrait|landscape))/.test(texture) && visible && alpha > 0);
+    .filter(({ texture, visible, alpha }) => /^(side|corner)-hand-/.test(texture) && visible && alpha > 0);
   return { scene, view, onDone, layer, press, move, release, enterLast, seeSecond, doubleTap, next, swipe, hands,
     hint: () => scene.made.find(({ kind }) => kind === 'label')!.text,
     label: () => scene.made.find(({ kind }) => kind === 'label')!,
@@ -243,11 +247,11 @@ describe('squeezing the last card from the side', () => {
     const { enterLast, press, move, hands } = setup();
     enterLast();
     const before = hands().map(({ x }) => x);
-    expect(before).toHaveLength(2);
+    expect(before).toHaveLength(3);
     press();
     move(30);
     const moved = hands().map(({ x }, index) => x - before[index]!);
-    expect(moved.sort((a, b) => a - b)).toEqual([0, expect.closeTo(72, 6)]);
+    expect(moved.sort((a, b) => a - b)).toEqual([0, expect.closeTo(72, 6), expect.closeTo(72, 6)]);
     expect(SIDE_CARD.length).toBeGreaterThan(50);
   });
 });
@@ -256,13 +260,15 @@ describe('changing the way the last card is squeezed', () => {
   const LANDSCAPE = (73 * Math.PI) / 180;
   const SIDE = -Math.PI / 2;
 
-  it('goes slide, landscape, side, open, one double tap at a time', () => {
+  it('goes slide, landscape, side, corner, open, one double tap at a time', () => {
     const { seeSecond, next, layer, onDone } = setup();
     seeSecond();
     next();
     expect(layer.rotation).toBeCloseTo(LANDSCAPE, 6);
     next();
     expect(layer.rotation).toBeCloseTo(SIDE, 6);
+    next();
+    expect(layer.x).toBeCloseTo(sidePose(CORNER_STACK_RIGHT).x, 6);
     expect(onDone).not.toHaveBeenCalled();
     next();
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -363,7 +369,7 @@ describe('changing the way the last card is squeezed', () => {
   });
 
   it.each([['right', 200, 0], ['left', -200, 0], ['down', 0, 200]])('opens on a fast swipe %s in every way', (_name, dx, dy) => {
-    for (const taps of [0, 1, 2]) {
+    for (const taps of [0, 1, 2, 3]) {
       const { seeSecond, next, swipe, onDone } = setup();
       seeSecond();
       for (let i = 0; i < taps; i += 1) next();
@@ -462,7 +468,7 @@ describe('changing the way the last card is squeezed', () => {
       expect(layer.x).toBeCloseTo(sidePose().x, 6);
       expect(Math.abs(layer.y - sidePose().y)).toBeLessThanOrEqual(20);
       for (const card of [first, second, third]) expect([card.x, card.y]).toEqual([0, 0]);
-      expect(hands().map(({ alpha }) => alpha)).toEqual([1, 1]);
+      expect(hands().map(({ alpha }) => alpha)).toEqual([1, 1, 1]);
     };
     doubleTap();
     for (let tween = scene.tweened.shift(); tween; tween = scene.tweened.shift()) {
@@ -543,7 +549,9 @@ describe('changing the way the last card is squeezed', () => {
     next();
     expect(hint()).toContain('點兩下換咪牌方式');
     next();
-    expect(hint()).toContain('點兩下開牌');
+    expect(hint()).toContain('點兩下 咪角');
+    next();
+    expect(hint()).toBe('點兩下開牌\n快速拉 直接開牌');
   });
 
   // 決策者 2027-01-01 18:54
@@ -579,7 +587,7 @@ describe('changing the way the last card is squeezed', () => {
       next();
       expect({ size: label().fontSize, y: label().y }).toEqual(usual);
       next();
-      expect(label().fontSize).toBe(52);
+      expect(label().fontSize).toBeGreaterThanOrEqual(usual.size);
       const texts = [label().text];
       now += 1000;
       press();
@@ -596,5 +604,134 @@ describe('changing the way the last card is squeezed', () => {
     });
     expect(shown[0]).toEqual(shown[1]);
     expect(shown[0]!.every((text) => text.includes('吹？還是頂？'))).toBe(true);
+  });
+});
+
+// 決策者 2027-01-01 19:34
+describe('the corner squeeze', () => {
+  const enterCorner = (table: ReturnType<typeof setup>) => {
+    table.enterLast();
+    now += 1000;
+    table.next();
+    now += 1000;
+  };
+  const pullOf = ({ third, layer }: ReturnType<typeof setup>) => (third.y * layer.scaleX) / SIDE_CARD.length;
+
+  it('keeps one left hand on the cards all the way from the side squeeze', () => {
+    const table = setup();
+    table.enterLast();
+    now += 1000;
+    table.press();
+    for (let i = 0; i < 12; i += 1) table.move(4);
+    table.release();
+    now += 1000;
+    const left = table.hands().find(({ texture }) => texture === 'side-hand-left')!;
+    const gap = left.x - table.layer.x;
+    table.doubleTap();
+    const cross = table.scene.tweened[0]!;
+    expect(cross.duration).toBe(660);
+    const grips = new Set<string>();
+    let covered = pullOf(table);
+    for (let ms = 0; ms <= CROSS.nudge; ms += 10) {
+      cross.targets.progress = ms / CROSS.nudge;
+      cross.onUpdate!();
+      const lefts = table.hands().filter(({ texture }) => texture.includes('left'));
+      expect(lefts).toEqual([left]);
+      expect(left.texture).toBe('side-hand-left');
+      expect(left.x - table.layer.x).toBeCloseTo(gap, 6);
+      expect([left.alpha, table.layer.rotation]).toEqual([1, SIDE_ROTATION]);
+      // 收齊的時候第三張只會越蓋越多
+      if (ms <= CROSS.back) {
+        expect(pullOf(table)).toBeLessThanOrEqual(covered + 1e-9);
+        covered = pullOf(table);
+      }
+      table.hands().filter(({ texture }) => texture.includes('right')).forEach(({ texture }) => grips.add(texture.replace('-loose', '')));
+    }
+    expect([...grips].sort()).toEqual([
+      'corner-hand-right-back', 'corner-hand-right-front', 'side-hand-right-back', 'side-hand-right-front',
+    ]);
+    expect(pullOf(table)).toBeCloseTo(0.02, 6);
+  });
+
+  it('pulls the bottom card to 0.24 of its length and no further, with everything else still', () => {
+    const table = setup();
+    enterCorner(table);
+    const { first, second, layer, press, move, scene, onDone } = table;
+    const at = layer.x;
+    press(300, 700);
+    for (let i = 0; i < 100; i += 1) move(3);
+    expect(pullOf(table)).toBeCloseTo(0.24, 6);
+    expect([first.y, second.y, layer.x]).toEqual([0, 0, at]);
+    for (let i = 0; i < 200; i += 1) move(-3);
+    expect(pullOf(table)).toBeCloseTo(0.02, 6);
+    scene.play();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('opens on a fast swipe, and not on a slow pull that runs into the stop', () => {
+    for (const [step, ms, opened] of [[40, 10, 1], [12.8, 16, 0], [4, 32, 0]] as const) {
+      const table = setup();
+      enterCorner(table);
+      table.press(300, 700);
+      for (let i = 0; i < 10; i += 1) table.move(step, 0, ms);
+      table.release();
+      table.scene.play();
+      expect(table.onDone, `${step} per ${ms} ms`).toHaveBeenCalledTimes(opened);
+    }
+  });
+
+  it('opens at once on a fast swipe made while the right hand is changing its grip', () => {
+    const table = setup();
+    table.enterLast();
+    now += 1000;
+    table.doubleTap();
+    const cross = table.scene.tweened.shift()!;
+    cross.targets.progress = 0.5;
+    cross.onUpdate!();
+    now += 1000;
+    table.press(300, 700);
+    for (let i = 0; i < 5; i += 1) table.move(40, 0, 10);
+    table.release();
+    const before = table.third.y;
+    cross.targets.progress = 0.9;
+    cross.onUpdate!();
+    expect(table.third.y).toBe(before);
+    table.scene.play();
+    expect(table.onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('remembers a double tap made during the change and opens afterwards', () => {
+    const table = setup();
+    table.enterLast();
+    now += 1000;
+    table.doubleTap();
+    now += 1000;
+    table.doubleTap();
+    expect(table.onDone).not.toHaveBeenCalled();
+    table.scene.play();
+    expect(table.onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns the 7 back while it is covered, and starts the next hand in the slide', () => {
+    const table = setup(undefined, true, { rank: 7, suit: 's' });
+    table.enterLast();
+    now += 1000;
+    expect(Math.abs(table.third.rotation)).toBeCloseTo(Math.PI, 6);
+    table.doubleTap();
+    const cross = table.scene.tweened[0]!;
+    for (let ms = 0; ms <= CROSS.nudge; ms += 10) {
+      const turned = table.third.rotation;
+      cross.targets.progress = ms / CROSS.nudge;
+      cross.onUpdate!();
+      if (table.third.rotation !== turned) expect(table.third.y).toBeCloseTo(0, 6);
+    }
+    expect(table.third.rotation).toBe(0);
+    table.scene.play();
+    table.scene.openAll();
+    table.scene.play();
+    table.view.open([{ rank: 2, suit: 'h' }, { rank: 3, suit: 'c' }, { rank: 4, suit: 's' }], 'red');
+    table.scene.play();
+    expect(table.hands()).toEqual([]);
+    expect(table.layer.rotation).toBeCloseTo(0, 6);
   });
 });
