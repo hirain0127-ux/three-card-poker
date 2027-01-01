@@ -32,7 +32,7 @@ import { eventTime } from './eventTime';
 import { RENDER_SCALE } from './hiDpi';
 import { SideLast } from './sideLast';
 import { FAST_OPEN, HAS_CORNER_SQUEEZE } from './sideHint';
-import { hintY, sideHintSize, sideHintX } from './sideLayout';
+import { HINT_LINE, fitHint, type HintKind } from './hintLayout';
 import { TableGestures } from './tableGestures';
 import { addButton, addLabel } from './widgets';
 import { hbCartoonHand, hbGloveAlignment, hbSqueezeHandsMode } from '../../casino-integration/pokerOriginal/hbStorage';
@@ -73,10 +73,6 @@ const SECOND_OPEN_MS = 260;
 const SECOND_LOOK_MS = 500;
 const COVER_MS = 140;
 
-/** 提示字在 390 寬的手機上約 24px。 */
-const HINT_SIZE = 44;
-/** 邊咪、咪角的提示字比較大（決策者 2027-01-01 18:54）。 */
-const SIDE_HINT_SIZE = sideHintSize(GAME_HEIGHT);
 const HINT_CHANGE = '點兩下換咪牌方式';
 const LAST_HINT = `往下拉，先看邊上花色\n${HINT_CHANGE}\n${FAST_OPEN}`;
 
@@ -158,7 +154,9 @@ export class SqueezeView {
   private themeBase = { x: 0, y: 0 };
   private readonly handBase = new Map<HandName, { x: number; y: number }>();
   private readonly hint: Phaser.GameObjects.Text;
-  private hintSize = HINT_SIZE;
+  /** 提示的咪法和行數；同一種咪法裡換字，字級和高度都不變。 */
+  private hintFor = '';
+  private hintSize = 0;
   private readonly openAll: Phaser.GameObjects.Container;
   /** 橫拉時原本的快速往右滑。 */
   private readonly fling = new FlingTracker();
@@ -239,7 +237,7 @@ export class SqueezeView {
       this.themeRight = layers ? layer(layers.right) : undefined;
     }
     this.lastHands = this.makeLastHands();
-    this.hint = addLabel(scene, GAME_WIDTH / 2, 0, '', HINT_SIZE, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
+    this.hint = addLabel(scene, GAME_WIDTH / 2, 0, '', undefined, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
     // 上限跟牌桌下排一起預留系統導覽安全距離（2026-12-31 上移
     // 88 單位）：短舞台上全部打開鍵不再貼底被導覽列壓住；長舞台
     // 本來就停在設計位置，不受影響。
@@ -247,10 +245,7 @@ export class SqueezeView {
     this.side = new SideLast(
       scene,
       { layer: this.cardLayer, images: this.cardImages, shadows: this.shadows },
-      (text, grip) => {
-        this.setHint(text, SIDE_HINT_SIZE);
-        if (grip === 'side') this.hint.setX(sideHintX(this.hint.width));
-      },
+      (text, grip) => this.setHint(text, grip),
       () => this.runPending(),
       () => this.finish(),
     );
@@ -714,7 +709,7 @@ export class SqueezeView {
     this.dragging = false;
     this.lastProgress = 0;
     this.scene.tweens.killTweensOf(this.cardLayer);
-    this.setHint(LAST_HINT);
+    this.setHint(LAST_HINT, 'last');
     const pose = lastPose();
     const from = {
       card1X: this.state.card1X,
@@ -785,7 +780,7 @@ export class SqueezeView {
     });
     this.setSlideHandsAlpha(0);
     this.layoutLastHands(1, pose.x, pose.y, ox, oy);
-    this.setHint(LAST_HINT);
+    this.setHint(LAST_HINT, 'last');
   }
 
   private onRelease(pointer: Phaser.Input.Pointer): void {
@@ -829,16 +824,24 @@ export class SqueezeView {
       const follow = MOVING_HANDS.has(name) ? 1 : 0;
       image.setPosition(base.x + handX * follow, base.y);
     });
-    this.setHint(this.hintText());
+    this.setHint(this.hintText(), 'slide');
   }
 
-  private setHint(text: string, size = HINT_SIZE): void {
-    if (size !== this.hintSize) {
-      this.hintSize = size;
-      this.hint.setFontSize(size);
-    }
+  private setHint(text: string, kind: HintKind): void {
     this.hint.setText(text);
-    this.hint.setPosition(GAME_WIDTH / 2, hintY(this.hint.height));
+    const hintFor = `${kind} ${text.split('\n').length}`;
+    const measure = (size: number): { width: number; height: number } => {
+      if (size !== this.hintSize) {
+        this.hintSize = size;
+        this.hint.setFontSize(size);
+        this.hint.setLineSpacing(size * HINT_LINE - this.hint.style.getTextMetrics().fontSize);
+      }
+      return this.hint;
+    };
+    const same = hintFor === this.hintFor;
+    const { x, y } = fitHint(kind, same ? () => measure(this.hintSize) : measure);
+    this.hintFor = hintFor;
+    this.hint.setPosition(x, same ? this.hint.y : y);
   }
 
   private hintText(): string {

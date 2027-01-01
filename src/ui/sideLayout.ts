@@ -51,28 +51,6 @@ export function sidePose(stack = STACK_RIGHT): { x: number; y: number; rotation:
   return { x: stack - LENGTH / 2, y: 620 + DESIGN_OFFSET_Y, rotation: -Math.PI / 2, scale: SCALE };
 }
 
-/** 提示下緣最低到這裡，再下去就碰到手。 */
-const HINT_BOTTOM = 205;
-
-/** 各種咪法提示框中心的 y。行數多時往上移，不碰到手；矮螢幕以上緣不出畫面優先。 */
-export function hintY(height: number, offset = DESIGN_OFFSET_Y): number {
-  return Math.max(Math.min(112, HINT_BOTTOM - height / 2) + offset, height / 2 + 8);
-}
-
-/**
- * 邊咪、咪角的提示字級：一般手機 52（390 寬約 28px）；矮螢幕的四行會碰到右手，縮小一點
- * （375x667 約 23px，瀏覽器工具列佔掉高度時約 19px）。
- */
-export function sideHintSize(canvasHeight: number): number {
-  if (canvasHeight >= 1400) return 52;
-  return canvasHeight >= 1260 ? 44 : 36;
-}
-
-/** 邊咪的提示框靠左放，右手是從右上斜著進來的。 */
-export function sideHintX(width: number): number {
-  return Math.min(360, width / 2 + 8);
-}
-
 /** 揭曉時整組往左移這麼多，抽出來的第三張剛好在畫面正中間。 */
 export const REVEAL_SHIFT = 360 - (STACK_RIGHT + LENGTH / 2);
 
