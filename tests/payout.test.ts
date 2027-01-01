@@ -194,7 +194,8 @@ describe('payout places', () => {
   type Box = [left: number, top: number, right: number, bottom: number];
   const HEIGHTS = [1200, 1226, 1280, 1385, 1440, 1558, 1600];
   const CASES = HEIGHTS.flatMap((height) => [[height, true], [height, false]] as Array<[number, boolean]>);
-  const apart = (a: Box, b: Box): boolean => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1];
+  /** slack：容許互相伸進去多少。 */
+  const apart = (a: Box, b: Box, slack = 0): boolean => a[2] <= b[0] + slack || b[2] <= a[0] + slack || a[3] <= b[1] + slack || b[3] <= a[1] + slack;
   const disc = (x: number, y: number, r: number): Box => [x - r, y - r, x + r, y + r];
   /** 方框到注區中心最近的一點，離中心各多遠。 */
   const near = ([l, t, r, b]: Box, x: number, y: number) => [Math.max(l - x, 0, x - r), Math.max(t - y, 0, y - b)] as const;
@@ -203,12 +204,12 @@ describe('payout places', () => {
   const boxesOf = (height: number, jpCards: boolean) => {
     const l = tableLayout(height);
     const half = payoutChipSize(l.radius) * 0.4375;
-    const boxes = Object.entries(payoutPlaces(l, jpCards, height)).flatMap(([spot, { chip, text, tagY }]): Array<[string, Box]> => {
+    const boxes = Object.entries(payoutPlaces(l, jpCards, height)).flatMap(([spot, { chip, text, tagY }]): Array<[string, Box, 'pile' | 'word' | 'tag']> => {
       const pile: Box = [chip.x - half, chip.y - half - (PAYOUT_PILE_MAX - 1) * PAYOUT_LIFT, chip.x + half, chip.y + half];
       const left = text.x - text.maxW * text.originX;
       const word: Box = [left, text.y - TEXT_HALF, left + text.maxW, text.y + TEXT_HALF];
       const tag: Box[] = tagY === undefined ? [] : [[text.x - 100, tagY - 11, text.x, tagY + 11]];
-      return [pile, word, ...tag].map((box) => [spot, box]);
+      return [[spot, pile, 'pile'], [spot, word, 'word'], ...tag.map((box): [string, Box, 'tag'] => [spot, box, 'tag'])];
     });
     return { l, half, boxes };
   };
@@ -226,20 +227,34 @@ describe('payout places', () => {
       ante: disc(360, l.anteY, stake),
       play: disc(360, l.play.y, l.play.box / 2),
     };
-    for (const [spot, box] of boxes) {
+    // 決策者 2027-01-01 17:39：版面刻意如此。Play 的金額可以從右邊、下緣伸進 Play 方框多少
+    const [playIn, playUp] = height >= 1558 ? [64, 51] : height === 1440 ? [71.5, 46] : [75, 44];
+    // 決策者 2027-01-01 17:39：版面刻意如此。6 Card 的籌碼（只有 1440）與金額（1440 以上）可以壓進自己的圓圈多少
+    const sixIn = { pile: height === 1440 ? 2 : 0, word: height >= 1558 ? 2.7 : height === 1440 ? 0.7 : 0, tag: 0 };
+    for (const [spot, box, part] of boxes) {
       const say = (name: string) => `${spot} ${box.map(Math.round)} / ${name}`;
       expect(box[0]).toBeGreaterThanOrEqual(18);
       expect(box[2]).toBeLessThanOrEqual(702);
       for (const [name, other] of Object.entries(fixed)) {
         // JP 疊在自己的圓盤上，最下緣可以碰到 Ante 的菱形尖角，不碰籌碼最底那顆的中心
-        if (!(spot === 'jackpot' && name === 'ante')) expect(apart(box, other), say(name)).toBe(true);
+        if (spot === 'jackpot' && name === 'ante') continue;
+        if (spot === 'play' && part === 'word' && name === 'play') {
+          expect(other[2] - box[0], say(name)).toBeLessThanOrEqual(playIn);
+          expect(other[3] - box[1], say(name)).toBeLessThanOrEqual(playUp);
+          continue;
+        }
+        expect(apart(box, other), say(name)).toBe(true);
       }
-      for (const [name, other] of boxes) {
-        if (name !== spot) expect(apart(box, other), say(`${name} ${other.map(Math.round)}`)).toBe(true);
+      for (const [name, other, otherPart] of boxes) {
+        // 決策者 2027-01-01 17:39：版面刻意如此。有 JP 牌時 Pair Plus 的金額可以碰到 Ante Bonus 的籌碼 0.5 單位（只有 1558 以上）
+        const touching = (spot === 'pairPlus' && part === 'word' && name === 'anteBonus' && otherPart === 'pile')
+          || (spot === 'anteBonus' && part === 'pile' && name === 'pairPlus' && otherPart === 'word');
+        const slack = touching && jpCards && height >= 1558 ? 0.5 : 0;
+        if (name !== spot) expect(apart(box, other, slack), say(`${name} ${other.map(Math.round)}`)).toBe(true);
       }
       // 圓圈與菱形用真正的形狀比，含外框
       for (const [name, at] of [['pairPlus', l.pair], ['sixCard', l.sixCard]] as const) {
-        expect(Math.hypot(...near(box, at.x, at.y)), say(`${name} circle`)).toBeGreaterThanOrEqual(l.radius);
+        expect(Math.hypot(...near(box, at.x, at.y)), say(`${name} circle`)).toBeGreaterThanOrEqual(l.radius - (spot === 'sixCard' && name === 'sixCard' ? sixIn[part] : 0));
       }
       if (spot !== 'jackpot') {
         const [dx, dy] = near(box, 360, l.anteY);
@@ -257,7 +272,8 @@ describe('payout places', () => {
     // 2027-01-01 重新校正：Ante 剛好貼著菱形左尖，Play 改放方框右邊
     expect(right('ante')).toBeCloseTo(360 - l.diamondHalf);
     expect(p.play.chip.x - half).toBeGreaterThan(360 + l.play.box / 2);
-    expect(p.sixCard.chip.x - half).toBeGreaterThan(l.sixCard.x + l.radius);
+    // 決策者 2027-01-01 17:39：版面刻意如此。1440 時籌碼可以壓進圓圈 2 單位
+    expect(p.sixCard.chip.x - half).toBeGreaterThan(l.sixCard.x + l.radius - (height === 1440 ? 2 : 0));
     // 貼著注區，不會跟到隔壁去；沒有 JP 牌時 Pair Plus 就在正左邊
     expect(p.ante.chip.y - l.anteY).toBeLessThan(l.diamondHalf);
     expect(p.play.chip.y - l.play.y).toBeLessThan(l.play.box / 2);

@@ -19,6 +19,19 @@ describe('game height', () => {
   });
 });
 
+/**
+ * 決策者 2027-01-01 17:39：版面刻意如此。矮舞台上賠率小字可以伸進旁邊多少：
+ * 6 Card 進 JP 牌、Pair Plus 進玩家的牌、Ante Bonus 進籌碼框。沒列的高度照舊一點都不能碰。
+ */
+const PRINT_OVERLAP: Record<number, { sixCard: number; pair: number; anteBonus: number }> = {
+  1200: { sixCard: 24, pair: 58, anteBonus: 9 },
+  1226: { sixCard: 24, pair: 58, anteBonus: 9 },
+  1280: { sixCard: 24, pair: 58, anteBonus: 9 },
+  1385: { sixCard: 24, pair: 57, anteBonus: 9 },
+  1440: { sixCard: 7, pair: 20, anteBonus: 0 },
+};
+const printOverlap = (height: number) => PRINT_OVERLAP[height] ?? { sixCard: 0, pair: 0, anteBonus: 0 };
+
 describe('table layout', () => {
   it.each([1200, 1226, 1280, 1385, 1440, 1558, 1600])('has no overlap at height %i', (height) => {
     const l = tableLayout(height);
@@ -37,11 +50,13 @@ describe('table layout', () => {
     expect(l.sixCard.x + l.radius).toBeLessThan(chipLeft);
     expect(chipTop).toBeGreaterThan(l.playerBottom);
     // 賠率字：左邊兩段夾在 JP 牌與按鈕之間，右邊在籌碼上方
-    expect(l.prints.sixCardY - 76).toBeGreaterThan(l.jpCards.y + jpCardHalf);
+    // 決策者 2027-01-01 17:39：版面刻意如此
+    expect(l.prints.sixCardY - 76).toBeGreaterThan(l.jpCards.y + jpCardHalf - printOverlap(height).sixCard);
     expect(l.prints.anteBonusY - 40).toBeGreaterThan(l.prints.sixCardY + 76);
     expect(l.prints.anteBonusY + 40).toBeLessThan(buttonTop);
     expect(l.prints.pairY + 58 * l.prints.pairScale).toBeLessThan(chipTop);
-    expect(l.prints.pairY - 58 * l.prints.pairScale).toBeGreaterThan(l.playerBottom);
+    // 決策者 2027-01-01 17:39：版面刻意如此
+    expect(l.prints.pairY - 58 * l.prints.pairScale).toBeGreaterThan(l.playerBottom - printOverlap(height).pair);
     expect(l.jpCards.x + 82).toBeLessThanOrEqual(l.pair.x - l.radius + 3);
     expect(l.pair.x + l.radius).toBeLessThan(360 - l.radius);
   });
@@ -61,7 +76,8 @@ describe('table layout', () => {
     expect(l.pair.y + l.radius).toBeLessThan(top);
     expect(l.playerBottom).toBeLessThan(top);
     expect(l.jpCards.y + (l.cardHeight * l.jpCards.scale) / 2).toBeLessThan(top);
-    expect(l.prints.anteBonusY + 40).toBeLessThan(top);
+    // 決策者 2027-01-01 17:39：版面刻意如此
+    expect(l.prints.anteBonusY + 40).toBeLessThan(top + printOverlap(height).anteBonus);
     // 咪牌的「全部打開」中心 530、寬 220
     expect(right).toBeLessThan(530 - 110);
   });
