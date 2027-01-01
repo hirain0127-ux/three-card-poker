@@ -14,8 +14,7 @@
 // 鋼鐵人=ironman, 米老鼠=mickey, 忍者龜=tmnt, 瑪利歐=mario,
 // 唐老鴨=donald, 史努比=snoopy, 海綿寶寶=spongebob,
 // 路易吉=luigi (2027-01-01: 我多新增一個路易吉的手套，
-// 幫我把金剛狼換成這個路易吉的 — luigi takes wolverine's
-// slot in the picker; 直咪=portrait, 橫咪=landscape,
+// 決策者 2027-01-01 新增路易吉 — luigi is in the picker; 直咪=portrait, 橫咪=landscape,
 // 橫拉=slide). No conversion,
 // no resizing, no alpha erosion, no sampling into the old hand
 // silhouette, no leather extension: at the tables the original

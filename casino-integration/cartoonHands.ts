@@ -25,7 +25,7 @@
 // (gloveThemes.ts, from his GitHub glove-themes-cutout
 // folder), laid over the squeeze whole and untouched
 // (2026-12-31: 用最原始，我給你的去背檔直接套上去就好，你
-// 不要做任何處理；2027-01-01: 路易吉換掉金剛狼） — this
+// 不要做任何處理；2027-01-01: 新增路易吉） — this
 // module never touches those pictures. The re-dye above is
 // only the legacy fallback engine; no glove uses it at the
 // tables any more.
