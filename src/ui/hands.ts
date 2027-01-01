@@ -9,21 +9,16 @@ import rightFront from '../assets/hands/right-front.webp';
 import rightShade from '../assets/hands/right-shade.webp';
 // 德州式瞇最後一張（Hirain, 2027-01-01）: the last-card squeeze
 // is the UTH squeeze itself — 橫瞇 (landscape, suit on the long
-// edge first) with 直瞇 (portrait) one swipe away — so it wears
-// the UTH hand layers and glove cutouts, loaded under last-hand-*
-// keys in this scene too.
+// edge first) — so it wears the UTH hand layers and glove
+// cutouts, loaded under last-hand-* keys in this scene too. The
+// portrait left hand only presses the stack in 邊咪 (sideLast.ts).
 import uthLandscapeLeftBack from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-left-back.webp';
 import uthLandscapeLeftFront from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-left-front.webp';
 import uthLandscapeRightBack from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-right-back.webp';
 import uthLandscapeRightFront from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-right-front.webp';
 import uthLandscapeShadowLeft from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-shadow-left.webp';
 import uthLandscapeShadowRight from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-shadow-right.webp';
-import uthPortraitLeftBack from '../../casino-integration/pokerOriginal/uth/assets/hands/portrait-left-back.webp';
 import uthPortraitLeftFront from '../../casino-integration/pokerOriginal/uth/assets/hands/portrait-left-front.webp';
-import uthPortraitRightBack from '../../casino-integration/pokerOriginal/uth/assets/hands/portrait-right-back.webp';
-import uthPortraitRightFront from '../../casino-integration/pokerOriginal/uth/assets/hands/portrait-right-front.webp';
-import uthPortraitShadowLeft from '../../casino-integration/pokerOriginal/uth/assets/hands/portrait-shadow-left.webp';
-import uthPortraitShadowRight from '../../casino-integration/pokerOriginal/uth/assets/hands/portrait-shadow-right.webp';
 
 const LAST_HAND_URLS: Record<string, string> = {
   'last-hand-landscape-left-back': uthLandscapeLeftBack,
@@ -32,12 +27,7 @@ const LAST_HAND_URLS: Record<string, string> = {
   'last-hand-landscape-right-front': uthLandscapeRightFront,
   'last-hand-landscape-shadow-left': uthLandscapeShadowLeft,
   'last-hand-landscape-shadow-right': uthLandscapeShadowRight,
-  'last-hand-portrait-left-back': uthPortraitLeftBack,
   'last-hand-portrait-left-front': uthPortraitLeftFront,
-  'last-hand-portrait-right-back': uthPortraitRightBack,
-  'last-hand-portrait-right-front': uthPortraitRightFront,
-  'last-hand-portrait-shadow-left': uthPortraitShadowLeft,
-  'last-hand-portrait-shadow-right': uthPortraitShadowRight,
 };
 
 const HAND_URLS: Record<HandName, string> = {
@@ -93,7 +83,7 @@ export function preloadHands(scene: Phaser.Scene): void {
   // the pulling glove follows the card (2026-12-31: 直接套上
   // 去，不要做任何處理；2027-01-01: 橫拉右手跟著往右，
   // 瞇最後一張左手跟著往下）. 橫拉 for the three-card slide,
-  // 橫瞇/直瞇 for the last-card squeeze.
+  // 橫瞇 for the last-card squeeze, 直瞇's left hand for 邊咪.
   if (mode === 'cartoon') {
     const character = hbCartoonHand() ?? 'doraemon';
     if (hasGloveTheme(character)) {
