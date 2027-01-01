@@ -165,7 +165,7 @@ export const SHARED_JP_CELEBRATION = {
     colors: [0xffe082, 0xff8a65, 0x8fdcff, 0xf48fb1, 0xfff8e1],
     spark: { size: 28, lifeMs: 900, speedMin: 90, speedMax: 340, gravity: 170, alpha: 0.95, endScale: 0.3 },
   },
-  /** 彩帶從上緣飄下來；與煙火合計最多 150 顆。 */
+  /** 彩帶從上緣飄下來；與煙火合計最多 350 顆。 */
   confetti: { everyMs: 55, maxAlive: 90, w: 12, h: 20, lifeMs: 4600, speedMin: 260, speedMax: 420, drift: 60, spin: 260, colors: [0xffd54f, 0xff5252, 0xfff8e1, 0xffab40, 0xf48fb1] },
 } as const;
 
