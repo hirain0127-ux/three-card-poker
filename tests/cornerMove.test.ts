@@ -22,8 +22,19 @@ function spanOf(art: (typeof HAND_ART)['side'], x: number, extra = 0): { left: n
 }
 
 describe('changing from the side squeeze to the corner squeeze', () => {
-  it('takes 0.66 s and moves the cards once, 116 px to the right on a 390 wide phone', () => {
-    expect(CROSS.nudge).toBe(660);
+  // 決策者 2027-01-01 19:59：原本 660 毫秒太快，整段放慢一半
+  it('takes about 1.32 s, every part twice as long as before, and pushes the card out over about 240 ms', () => {
+    expect(CROSS.nudge).toBe(1320);
+    expect([CROSS.gather, CROSS.out - CROSS.gather, CROSS.back - CROSS.out, CROSS.nudge - CROSS.back]).toEqual(
+      [220, 140, 180, 120].map((ms) => ms * 2),
+    );
+    // 底牌往外推只發生在最後這一段，推完剛好是白邊
+    expect(crossFrame(CROSS.nudge - 240, 0.5).pull).toBe(0);
+    expect(crossFrame(CROSS.nudge - 120, 0.5).pull).toBeCloseTo(0.01, 6);
+    expect(crossFrame(CROSS.nudge, 0.5).pull).toBeCloseTo(0.02, 6);
+  });
+
+  it('moves the cards once, 116 px to the right on a 390 wide phone', () => {
     expect(crossFrame(0, 0.5)).toMatchObject({ stack: STACK_RIGHT, pull: 0.5, grip: 'side' });
     expect(((CORNER_STACK_RIGHT - STACK_RIGHT) * 390) / GAME_WIDTH).toBeCloseTo(116, 0);
     for (let ms = CROSS.gather; ms <= CROSS.nudge; ms += 5) expect(crossFrame(ms, 0.5).stack).toBe(CORNER_STACK_RIGHT);
