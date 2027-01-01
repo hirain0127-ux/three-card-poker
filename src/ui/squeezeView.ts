@@ -31,7 +31,8 @@ import { HAND_SPRITES, type HandName } from './hands';
 import { eventTime } from './eventTime';
 import { RENDER_SCALE } from './hiDpi';
 import { SideLast } from './sideLast';
-import { sideHintY } from './sideLayout';
+import { FAST_OPEN } from './sideHint';
+import { hintY } from './sideLayout';
 import { TableGestures } from './tableGestures';
 import { addButton, addLabel } from './widgets';
 import { hbCartoonHand, hbGloveAlignment, hbSqueezeHandsMode } from '../../casino-integration/pokerOriginal/hbStorage';
@@ -76,9 +77,8 @@ const COVER_MS = 140;
 const HINT_SIZE = 44;
 /** 邊咪的提示字比較大，390 寬的手機上約 28px（決策者 2027-01-01 18:54）。 */
 const SIDE_HINT_SIZE = 52;
-const HINT_Y = 112 + DESIGN_OFFSET_Y;
 const HINT_CHANGE = '點兩下換咪牌方式';
-const LAST_HINT = `往下拉，先看邊上花色\n${HINT_CHANGE}`;
+const LAST_HINT = `往下拉，先看邊上花色\n${HINT_CHANGE}\n${FAST_OPEN}`;
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
@@ -239,7 +239,7 @@ export class SqueezeView {
       this.themeRight = layers ? layer(layers.right) : undefined;
     }
     this.lastHands = this.makeLastHands();
-    this.hint = addLabel(scene, GAME_WIDTH / 2, HINT_Y, '', HINT_SIZE, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
+    this.hint = addLabel(scene, GAME_WIDTH / 2, 0, '', HINT_SIZE, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
     // 上限跟牌桌下排一起預留系統導覽安全距離（2026-12-31 上移
     // 88 單位）：短舞台上全部打開鍵不再貼底被導覽列壓住；長舞台
     // 本來就停在設計位置，不受影響。
@@ -829,17 +829,17 @@ export class SqueezeView {
   private setHint(text: string, size = HINT_SIZE): void {
     if (size !== this.hintSize) {
       this.hintSize = size;
-      this.hint.setFontSize(size).setLineSpacing(size === SIDE_HINT_SIZE ? 4 : 0);
+      this.hint.setFontSize(size);
     }
     this.hint.setText(text);
-    this.hint.setPosition(GAME_WIDTH / 2, size === SIDE_HINT_SIZE ? sideHintY(this.hint.height) : HINT_Y);
+    this.hint.setPosition(GAME_WIDTH / 2, hintY(this.hint.height));
   }
 
   private hintText(): string {
     if (this.thirdSeen) {
-      return '點兩下開牌';
+      return `點兩下開牌\n${FAST_OPEN}`;
     }
-    return `${this.state.catchTriggered ? '繼續往右滑，看第三張' : '往右滑開'}\n${HINT_CHANGE}`;
+    return `${this.state.catchTriggered ? '繼續往右滑，看第三張' : '往右滑開'}\n${HINT_CHANGE}\n${FAST_OPEN}`;
   }
 
   private pulseCatch(): void {
