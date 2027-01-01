@@ -772,11 +772,11 @@ describe('the corner squeeze', () => {
     enterCorner(table);
     const { first, second, layer, press, move, scene, onDone } = table;
     const at = layer.x;
-    press(300, 700);
-    // 手指走 96，底牌才走 33；邊咪會走 230
+    press(100, 700);
+    // 手指走 96，底牌才走 16；邊咪會走 230
     for (let i = 0; i < 32; i += 1) move(3);
-    expect(pullOf(table) * SIDE_CARD.length).toBeCloseTo(0.02 * SIDE_CARD.length + 96 * (2.4 / 7), 6);
-    for (let i = 0; i < 110; i += 1) move(3);
+    expect(pullOf(table) * SIDE_CARD.length).toBeCloseTo(0.02 * SIDE_CARD.length + 96 * (2.4 / 10), 6);
+    for (let i = 0; i < 160; i += 1) move(3);
     expect(pullOf(table)).toBeCloseTo(0.24, 6);
     expect([first.y, second.y, layer.x]).toEqual([0, 0, at]);
     for (let i = 0; i < 200; i += 1) move(-3);
@@ -810,12 +810,12 @@ describe('the corner squeeze', () => {
     }
   });
 
-  it('reaches the stop after 385 units, 208 px on a 390 wide phone, and a slow pull that long is no swipe', () => {
-    for (const ms of [16, 33, 60]) {
+  it('reaches the stop after 550 units, 298 px on a 390 wide phone, and a pull that long is no swipe at a slow or middling speed', () => {
+    for (const ms of [6, 8, 16, 33, 60]) {
       const table = setup();
       enterCorner(table);
-      table.press(300, 700);
-      for (let i = 0; i < 54; i += 1) table.move(7, 0, ms);
+      table.press(100, 700);
+      for (let i = 0; i < 78; i += 1) table.move(7, 0, ms);
       expect(pullOf(table)).toBeLessThan(0.24);
       table.move(7, 0, ms);
       expect(pullOf(table)).toBeCloseTo(0.24, 6);
@@ -825,19 +825,30 @@ describe('the corner squeeze', () => {
     }
   });
 
-  it('keeps the card where it is between two pulls, and goes on from there', () => {
-    const table = setup();
-    enterCorner(table);
-    table.press(474, 700);
-    for (let i = 0; i < 20; i += 1) table.move(5);
-    table.release();
-    const held = pullOf(table);
-    expect(held).toBeGreaterThan(0.1);
-    now += 1000;
-    table.press(474, 700);
-    expect(pullOf(table)).toBe(held);
-    for (let i = 0; i < 30; i += 1) table.move(5);
-    expect(pullOf(table)).toBeCloseTo(0.24, 6);
+  it('shows the whole corner in two pulls from the thumb: the card stays where it is in between, and nothing opens', () => {
+    for (const ms of [6, 16, 60]) {
+      // 放手後馬上再按，也不能算成點兩下
+      for (const pause of [50, 1000]) {
+        const table = setup();
+        enterCorner(table);
+        const pull = () => {
+          table.press(474, 700);
+          for (let i = 0; i < 30; i += 1) table.move(7, 0, ms);
+          table.release();
+          table.scene.play();
+        };
+        pull();
+        const held = pullOf(table);
+        expect(held).toBeGreaterThan(0.1);
+        expect(held).toBeLessThan(0.24);
+        now += pause;
+        table.view.update();
+        expect(pullOf(table)).toBe(held);
+        pull();
+        expect(pullOf(table)).toBeCloseTo(0.24, 6);
+        expect(table.onDone, `${ms} ms, ${pause}`).not.toHaveBeenCalled();
+      }
+    }
   });
 
   it('judges a fast swipe by the finger, not by how far the card came', () => {
