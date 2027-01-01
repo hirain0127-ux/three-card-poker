@@ -153,6 +153,84 @@ const currentTicket: Record<PokerTableKey, string | null> = {
   uth: null,
 };
 
+// --- Standalone test build (決策者 2027-01-01 16:30) ------------------------
+// No server behind ../api: chips and the JP pool live in this
+// device's localStorage, one pool per phone, shared with nobody. New keys, so saves from the older
+// standalone versions are left alone and not read back.
+const STANDALONE = (api as unknown as { standalone?: boolean }).standalone === true;
+const LOCAL_PREFIX = "hb-standalone:v1:";
+const LOCAL_START = 200_000;
+/** 低於這個數字就自動加 LOCAL_TOP_UP。 */
+const LOCAL_LOW = 10_000;
+const LOCAL_TOP_UP = 300_000;
+const TABLE_BANKROLL_KEY: Record<PokerTableKey, string> = {
+  threecard: "three-card-poker-bankroll-v1",
+  uth: "uth-chips",
+};
+// Values localStorage refused (private mode, quota): kept for this visit.
+const localUnsaved = new Map<string, string>();
+
+function localGet(key: string): string | null {
+  const pending = localUnsaved.get(key);
+  if (pending !== undefined) return pending;
+  try {
+    return window.localStorage.getItem(LOCAL_PREFIX + key);
+  } catch {
+    return null;
+  }
+}
+
+function localSet(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(LOCAL_PREFIX + key, value);
+    localUnsaved.delete(key);
+  } catch {
+    localUnsaved.set(key, value);
+  }
+}
+
+/** Read when a table opens: 200,000 for a new player, topped up when low. */
+function localBankroll(key: string): string {
+  const raw = localGet(key);
+  const saved = raw === null || raw.trim() === "" ? NaN : Number(raw);
+  const chips = Number.isFinite(saved) && saved >= 0 ? saved : LOCAL_START;
+  const next = chips < LOCAL_LOW ? chips + LOCAL_TOP_UP : chips;
+  if (String(next) !== raw) localSet(key, String(next));
+  return String(next);
+}
+
+/** seed is always the start value: Three Card Poker resets the pool
+ *  to it after a royal, while the Hold'em store writes a random one. */
+function localJackpot(): string {
+  try {
+    const state = JSON.parse(localGet(JACKPOT_KEY) ?? "null") as {
+      version?: unknown;
+      amount?: unknown;
+      lastWin?: JackpotLastWin | null;
+    } | null;
+    if (state?.version === 1 && typeof state.amount === "number" && Number.isFinite(state.amount)) {
+      return JSON.stringify({
+        version: 1,
+        amount: Math.max(0, state.amount),
+        seed: JACKPOT_SEED,
+        lastWin: state.lastWin ?? null,
+      });
+    }
+  } catch {
+    // Malformed save: start the pool over.
+  }
+  return JSON.stringify({ version: 1, amount: JACKPOT_SEED, seed: JACKPOT_SEED, lastWin: null });
+}
+
+/** Session hook between hands (no chips on the table): returns the
+ *  chips to go on with. Unchanged whenever a server is wired. */
+export function hbStandaloneTopUp(game: PokerTableKey, chips: number): number {
+  if (!STANDALONE || chips >= LOCAL_LOW) return chips;
+  const next = chips + LOCAL_TOP_UP;
+  localSet(TABLE_BANKROLL_KEY[game], String(next));
+  return next;
+}
+
 const syncedListeners = new Set<() => void>();
 
 /** Host hook: fired after a hand lands server-side, so the lobby sign can refresh. */
@@ -251,6 +329,8 @@ export async function hbPokerStartHand(
   game: PokerTableKey,
   bets: HbTcpBets | HbUthBets,
 ): Promise<HbStartResult | null> {
+  // Standalone: no api call at all, the hand deals locally.
+  if (STANDALONE) return null;
   handInProgress = true;
   currentTicket[game] = null;
   const request = api.pokerStartHand({ game, bets });
@@ -363,7 +443,7 @@ export async function hbPokerDecideHand(
 export function hbPokerHandSettled(game: PokerTableKey, _decision: string): void {
   handInProgress = false;
   currentTicket[game] = null;
-  scheduleFlush();
+  if (!STANDALONE) scheduleFlush();
 }
 
 // --- Placeholder decks ------------------------------------------------------
@@ -537,6 +617,8 @@ export async function flushHbPokerOutbox(): Promise<number> {
  */
 export const hbStorage = {
   getItem(key: string): string | null {
+    if (STANDALONE && BANKROLL_KEYS.has(key)) return localBankroll(key);
+    if (STANDALONE && key === JACKPOT_KEY) return localJackpot();
     if (BANKROLL_KEYS.has(key)) return String(balance);
     if (key === JACKPOT_KEY) return jackpotJson();
     try {
@@ -546,6 +628,10 @@ export const hbStorage = {
     }
   },
   setItem(key: string, value: string): void {
+    if (STANDALONE && (BANKROLL_KEYS.has(key) || key === JACKPOT_KEY)) {
+      localSet(key, value);
+      return;
+    }
     if (BANKROLL_KEYS.has(key)) {
       balance = Math.max(0, Math.floor(Number(value) || 0));
       return;

@@ -17,6 +17,9 @@ const unavailable = (name: string) => async (..._args: unknown[]): Promise<any> 
 };
 
 export const api = {
+  /** No server here: hbStorage keeps chips and the JP pool on this
+   *  device. A real backend module simply has no such field. */
+  standalone: true as const,
   getHandProfile: unavailable("getHandProfile"),
   getSharedImages: unavailable("getSharedImages"),
   pokerWallet: unavailable("pokerWallet"),

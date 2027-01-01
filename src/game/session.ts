@@ -22,7 +22,7 @@ import { evaluateHand5, formatHand5, type Hand5 } from '../rules/hand5';
 import { resolveJackpot, type JackpotResolution } from '../rules/jackpot';
 import { settleRound, type RoundSettlement } from '../rules/settle';
 import type { Card } from '../rules/cards';
-import { hbPokerHandSettled } from '../../casino-integration/pokerOriginal/hbStorage';
+import { hbPokerHandSettled, hbStandaloneTopUp } from '../../casino-integration/pokerOriginal/hbStorage';
 
 export type GamePhase = 'betting' | 'decision' | 'settled';
 export type BetSpot = 'ante' | 'pairPlus' | 'sixCard';
@@ -419,6 +419,7 @@ export class ThreeCardPokerSession {
   }
 
   private prepareNextBettingRound(): void {
+    this.bankroll = hbStandaloneTopUp('threecard', this.bankroll);
     this.phase = 'betting';
     this.ante = 0;
     this.pairPlus = 0;
