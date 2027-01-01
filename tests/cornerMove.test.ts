@@ -55,27 +55,29 @@ describe('changing from the side squeeze to the corner squeeze', () => {
     }
   });
 
-  // 決策者 2027-01-01 21:17：21:06 的 3.5 倍還不夠，再加一倍
+  // 決策者 2027-01-01 22:36：再不敏感一點，手指多走 1/0.7 倍（原本 7 倍、最少 3.5 倍）
   describe('how far the finger goes to show the corner', () => {
     const { nudge, stopAt } = DEFAULT_CORNER_CONFIG;
     const fingerFrom = (startX: number) => (stopAt - nudge) / cornerPullOf(1, startX);
     const phone = (x: number) => (x * 390) / GAME_WIDTH;
 
-    it('takes 7 times as much as the side squeeze, 208 px on a 390 wide phone', () => {
-      for (const startX of [0, 150, 300]) {
-        expect(fingerFrom(startX)).toBeCloseTo(((stopAt - nudge) / pullOf(1)) * 7, 6);
-        expect(phone(fingerFrom(startX))).toBeCloseTo(208.5, 0);
+    it('takes 10 times as much as the side squeeze, 298 px on a 390 wide phone', () => {
+      for (const startX of [0, 60, 140]) {
+        expect(fingerFrom(startX)).toBeCloseTo(((stopAt - nudge) / pullOf(1)) * 10, 6);
+        expect(phone(fingerFrom(startX))).toBeCloseTo(298, 0);
       }
     });
 
-    it('takes all the room there is when the pull starts on the thumb', () => {
-      const thumb = rightHandAt(CORNER_STACK_RIGHT, nudge).x;
-      expect(thumb + fingerFrom(thumb)).toBeCloseTo(GAME_WIDTH - 24, 6);
-      expect(phone(fingerFrom(thumb))).toBeCloseTo(120, 0);
+    it('takes all the room there is when that does not fit, and never less than 149 px', () => {
+      for (const startX of [200, 300, 400]) expect(startX + fingerFrom(startX)).toBeCloseTo(GAME_WIDTH - 24, 6);
+      for (let x = 0; x <= GAME_WIDTH; x += 10) expect(phone(fingerFrom(x))).toBeGreaterThan(148.9);
     });
 
-    it('is never more sensitive than before, even from the right edge', () => {
-      for (let x = 0; x <= GAME_WIDTH; x += 10) expect(phone(fingerFrom(x))).toBeGreaterThan(104);
+    it('needs a second pull when the first one starts on the thumb', () => {
+      const thumb = rightHandAt(CORNER_STACK_RIGHT, nudge).x;
+      expect(phone(fingerFrom(thumb))).toBeCloseTo(149, 0);
+      expect(fingerFrom(thumb)).toBeGreaterThan(GAME_WIDTH - thumb);
+      expect(fingerFrom(thumb)).toBeLessThan((GAME_WIDTH - thumb) * 2);
     });
   });
 

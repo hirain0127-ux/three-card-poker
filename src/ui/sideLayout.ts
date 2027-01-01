@@ -23,15 +23,16 @@ export function pullOf(dx: number): number {
   return (dx * PULL_RATE) / BASE_LENGTH;
 }
 
-/** 咪角從白邊拉到停點，手指要走多少：邊咪拉出一樣多的 7 倍（決策者 2027-01-01 21:17，原本 3.5 倍還太靈敏）。 */
+/** 咪角從白邊拉到停點，手指要走多少：邊咪拉出一樣多的 10 倍（決策者 2027-01-01 22:36，7 倍再除以 0.7），放不下時最少 5 倍。 */
 const CORNER_TRAVEL = DEFAULT_CORNER_CONFIG.stopAt - DEFAULT_CORNER_CONFIG.nudge;
-const CORNER_FINGER = { full: (CORNER_TRAVEL / pullOf(1)) * 7, least: (CORNER_TRAVEL / pullOf(1)) * 3.5 };
+const CORNER_FINGER = { full: (CORNER_TRAVEL / pullOf(1)) * 10, least: (CORNER_TRAVEL / pullOf(1)) * 5 };
 /** 手指最多拉到離畫面右緣這麼近。 */
 const FINGER_MARGIN = 24;
 
 /**
  * 咪角時手指往右移 dx 是多少進度，startX 是這一下從哪裡按下去的。
- * 右邊放不下整段時，就用放得下的最長距離，一次還是拉得到停點；但不會比 3.5 倍更靈敏。
+ * 右邊放不下整段時，就用放得下的最長距離，一次還是拉得到停點；但不會比 5 倍更靈敏，
+ * 所以從拇指的位置起拉要分兩次：放手後牌停在原處，再拉接著走。
  */
 export function cornerPullOf(dx: number, startX: number): number {
   const room = GAME_WIDTH - FINGER_MARGIN - startX;
