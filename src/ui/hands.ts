@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
-import { hbCartoonHand, hbSqueezeHandsMode } from '../../hbStorage';
-import { GLOVE_BASE_URLS, gloveifyTexture, type HandAnatomyKey } from '../../../cartoonHands';
-import { GLOVE_THEME_URLS, hasGloveTheme } from '../../../gloveThemes';
+import { hbCartoonHand, hbSqueezeHandsMode } from '../../casino-integration/pokerOriginal/hbStorage';
+import { GLOVE_BASE_URLS, gloveifyTexture, type HandAnatomyKey } from '../../casino-integration/cartoonHands';
+import { GLOVE_THEME_URLS, hasGloveTheme } from '../../casino-integration/gloveThemes';
 import leftBack from '../assets/hands/left-back.webp';
 import leftFront from '../assets/hands/left-front.webp';
 import rightBack from '../assets/hands/right-back.webp';
@@ -12,18 +12,18 @@ import rightShade from '../assets/hands/right-shade.webp';
 // edge first) with 直瞇 (portrait) one swipe away — so it wears
 // the UTH hand layers and glove cutouts, loaded under last-hand-*
 // keys in this scene too.
-import uthLandscapeLeftBack from '../../uth/assets/hands/landscape-left-back.webp';
-import uthLandscapeLeftFront from '../../uth/assets/hands/landscape-left-front.webp';
-import uthLandscapeRightBack from '../../uth/assets/hands/landscape-right-back.webp';
-import uthLandscapeRightFront from '../../uth/assets/hands/landscape-right-front.webp';
-import uthLandscapeShadowLeft from '../../uth/assets/hands/landscape-shadow-left.webp';
-import uthLandscapeShadowRight from '../../uth/assets/hands/landscape-shadow-right.webp';
-import uthPortraitLeftBack from '../../uth/assets/hands/portrait-left-back.webp';
-import uthPortraitLeftFront from '../../uth/assets/hands/portrait-left-front.webp';
-import uthPortraitRightBack from '../../uth/assets/hands/portrait-right-back.webp';
-import uthPortraitRightFront from '../../uth/assets/hands/portrait-right-front.webp';
-import uthPortraitShadowLeft from '../../uth/assets/hands/portrait-shadow-left.webp';
-import uthPortraitShadowRight from '../../uth/assets/hands/portrait-shadow-right.webp';
+import uthLandscapeLeftBack from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-left-back.webp';
+import uthLandscapeLeftFront from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-left-front.webp';
+import uthLandscapeRightBack from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-right-back.webp';
+import uthLandscapeRightFront from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-right-front.webp';
+import uthLandscapeShadowLeft from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-shadow-left.webp';
+import uthLandscapeShadowRight from '../../casino-integration/pokerOriginal/uth/assets/hands/landscape-shadow-right.webp';
+import uthPortraitLeftBack from '../../casino-integration/pokerOriginal/uth/assets/hands/portrait-left-back.webp';
+import uthPortraitLeftFront from '../../casino-integration/pokerOriginal/uth/assets/hands/portrait-left-front.webp';
+import uthPortraitRightBack from '../../casino-integration/pokerOriginal/uth/assets/hands/portrait-right-back.webp';
+import uthPortraitRightFront from '../../casino-integration/pokerOriginal/uth/assets/hands/portrait-right-front.webp';
+import uthPortraitShadowLeft from '../../casino-integration/pokerOriginal/uth/assets/hands/portrait-shadow-left.webp';
+import uthPortraitShadowRight from '../../casino-integration/pokerOriginal/uth/assets/hands/portrait-shadow-right.webp';
 
 const LAST_HAND_URLS: Record<string, string> = {
   'last-hand-landscape-left-back': uthLandscapeLeftBack,

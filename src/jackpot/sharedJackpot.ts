@@ -4,7 +4,7 @@ import {
   JACKPOT_SEED,
   JACKPOT_STORAGE_KEY,
 } from '../config/game';
-import { hbStorage } from '../../hbStorage';
+import { hbStorage } from '../../casino-integration/pokerOriginal/hbStorage';
 
 export interface JackpotLastWin {
   game: string;

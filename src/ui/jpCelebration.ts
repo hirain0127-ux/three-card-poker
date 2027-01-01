@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { SHARED_JP_CELEBRATION } from './sharedLayout';
-import { startJpCelebrationSound } from '../../../audio';
+import { startJpCelebrationSound } from '../../casino-integration/audio';
 
 const FONT = 'Georgia, "Times New Roman", serif';
 /** 貼圖用兩倍解析度畫，高解析度螢幕上邊緣才不會糊。 */

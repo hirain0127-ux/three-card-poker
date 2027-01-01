@@ -28,8 +28,8 @@ import { HAND_SPRITES, type HandName } from './hands';
 import { eventTime } from './eventTime';
 import { RENDER_SCALE } from './hiDpi';
 import { addButton, addLabel } from './widgets';
-import { hbCartoonHand, hbGloveAlignment, hbSqueezeHandsMode } from '../../hbStorage';
-import { gloveOverlayBox, hasGloveTheme, splitGloveThemeTexture } from '../../../gloveThemes';
+import { hbCartoonHand, hbGloveAlignment, hbSqueezeHandsMode } from '../../casino-integration/pokerOriginal/hbStorage';
+import { gloveOverlayBox, hasGloveTheme, splitGloveThemeTexture } from '../../casino-integration/gloveThemes';
 // 瞇最後一張就是德州撲克的瞇牌本身 (Hirain, 2027-01-01:
 // 往下滑的瞇牌方式要變成橫向的，跟德州撲克一樣，先看花色；
 // 它應該也是有兩種瞇牌模組）: the same poses, hand placements,
@@ -44,12 +44,12 @@ import {
   slideAxis,
   slideTravel,
   type HandLayer,
-} from '../../uth/ui/squeezeLayout';
+} from '../../casino-integration/pokerOriginal/uth/ui/squeezeLayout';
 import {
   detectSqueezeGesture,
   isSqueezeComplete,
   type SqueezeOrientation,
-} from '../../uth/rules/squeeze';
+} from '../../casino-integration/pokerOriginal/uth/rules/squeeze';
 
 const CARD_WIDTH = 472;
 const CARD_HEIGHT = CARD_WIDTH / CARD_ASPECT;

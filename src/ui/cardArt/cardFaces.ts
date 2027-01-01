@@ -4,7 +4,7 @@
  * 不依賴 Phaser，其他撲克遊戲可以連同 public/cards/ 一起複製使用（清單見 README）。
  */
 import type { Card, Rank, Suit } from '../../rules/cards';
-import { COURT_SVG_URLS } from '../../../cardAssets';
+import { COURT_SVG_URLS } from '../../../casino-integration/pokerOriginal/cardAssets';
 import { drawAceOfSpades } from './aceOfSpades';
 import {
   COURT_FRAME,

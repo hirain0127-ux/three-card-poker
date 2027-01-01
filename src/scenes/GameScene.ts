@@ -24,7 +24,7 @@ import { jackpotSensorLook } from '../game/jackpotSensor';
 import { nextReveal } from '../game/reveal';
 import type { RevealMode } from '../game/squeezeSettings';
 import { subscribeJackpot } from '../jackpot/sharedJackpot';
-import { hbPokerDecideHand, hbPokerHasLockedHand, hbPokerStartHand, hbTcpDeck } from '../../hbStorage';
+import { hbPokerDecideHand, hbPokerHasLockedHand, hbPokerStartHand, hbTcpDeck } from '../../casino-integration/pokerOriginal/hbStorage';
 import { type Card } from '../rules/cards';
 import { HAND5_NAME } from '../rules/hand5';
 import {
