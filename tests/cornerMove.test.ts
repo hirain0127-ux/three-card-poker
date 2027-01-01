@@ -22,15 +22,15 @@ function spanOf(art: (typeof HAND_ART)['side'], x: number, extra = 0): { left: n
 }
 
 describe('changing from the side squeeze to the corner squeeze', () => {
-  // 決策者 2027-01-01 19:59：原本 660 毫秒太快，整段放慢一半
-  it('takes about 1.32 s, every part twice as long as before, and pushes the card out over about 240 ms', () => {
-    expect(CROSS.nudge).toBe(1320);
+  // 決策者 2027-01-01 20:07：最初的 660 毫秒太快，放慢到 1/4 速度
+  it('takes about 2.64 s, every part four times as long as at first, and pushes the card out over about 480 ms', () => {
+    expect(CROSS.nudge).toBe(2640);
     expect([CROSS.gather, CROSS.out - CROSS.gather, CROSS.back - CROSS.out, CROSS.nudge - CROSS.back]).toEqual(
-      [220, 140, 180, 120].map((ms) => ms * 2),
+      [220, 140, 180, 120].map((ms) => ms * 4),
     );
     // 底牌往外推只發生在最後這一段，推完剛好是白邊
-    expect(crossFrame(CROSS.nudge - 240, 0.5).pull).toBe(0);
-    expect(crossFrame(CROSS.nudge - 120, 0.5).pull).toBeCloseTo(0.01, 6);
+    expect(crossFrame(CROSS.nudge - 480, 0.5).pull).toBe(0);
+    expect(crossFrame(CROSS.nudge - 240, 0.5).pull).toBeCloseTo(0.01, 6);
     expect(crossFrame(CROSS.nudge, 0.5).pull).toBeCloseTo(0.02, 6);
   });
 
