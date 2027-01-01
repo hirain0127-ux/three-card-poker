@@ -32,9 +32,12 @@ export function sidePose(): { x: number; y: number; rotation: number; scale: num
   return { x: STACK_RIGHT - LENGTH / 2, y: 620 + DESIGN_OFFSET_Y, rotation: -Math.PI / 2, scale: SCALE };
 }
 
-/** 提示框中心的 y：跟其他咪法一樣高；矮螢幕放不下三行時往下移，上緣不出畫面。 */
-export function sideHintY(height: number, offset = DESIGN_OFFSET_Y): number {
-  return Math.max(112 + offset, height / 2 + 8);
+/** 提示下緣最低到這裡，再下去就碰到手。 */
+const HINT_BOTTOM = 222;
+
+/** 三種咪法提示框中心的 y。行數多時往上移，不碰到手；矮螢幕以上緣不出畫面優先。 */
+export function hintY(height: number, offset = DESIGN_OFFSET_Y): number {
+  return Math.max(Math.min(112, HINT_BOTTOM - height / 2) + offset, height / 2 + 8);
 }
 
 /** 揭曉時整組往左移這麼多，抽出來的第三張剛好在畫面正中間。 */

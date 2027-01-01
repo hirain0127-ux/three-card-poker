@@ -46,7 +46,6 @@ class FakeObject {
   setRotation(rotation: number) { this.rotation = rotation; return this; }
   setScale(x: number, y = x) { this.scaleX = x; this.scaleY = y; return this; }
   setFontSize(size: number) { this.fontSize = size; return this; }
-  setLineSpacing() { return this; }
   setText(text: string) { this.text = text; return this; }
   on(event: string, handler: Handler) { this.handlers.set(event, handler); return this; }
   setInteractive() { return this; }
@@ -548,6 +547,30 @@ describe('changing the way the last card is squeezed', () => {
   });
 
   // 決策者 2027-01-01 18:54
+  // 決策者 2027-01-01 18:59
+  it('says in every way and at every moment that a fast pull opens the cards', () => {
+    const { press, move, release, seeSecond, next, hint } = setup();
+    const ends = () => expect(hint().endsWith('\n快速拉 直接開牌')).toBe(true);
+    ends();
+    seeSecond();
+    ends();
+    next();
+    ends();
+    next();
+    ends();
+    const other = setup();
+    other.press();
+    for (let i = 0; i < 200; i += 1) other.move(2);
+    expect(other.hint()).toBe('點兩下開牌\n快速拉 直接開牌');
+    now += 1000;
+    press();
+    for (let i = 0; i < 20; i += 1) {
+      move(8);
+      ends();
+    }
+    release();
+  });
+
   it('writes the hint bigger in the side squeeze only, the same for every card', () => {
     const shown = ([7, 8] as const).map((rank) => {
       const { seeSecond, next, press, move, label, view, scene } = setup(undefined, true, { rank, suit: 's' });
