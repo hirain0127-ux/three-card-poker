@@ -176,13 +176,13 @@ export class SideLast {
     }
   }
 
-  /** 手指往右移了 dx（畫面單位）。回傳是不是剛停在卡點，讓外面震一下。 */
-  drag(dx: number, now: number): boolean {
+  /** 手指往右移了 dx（畫面單位），startX 是按下去的位置。回傳是不是剛停在卡點，讓外面震一下。 */
+  drag(dx: number, now: number, startX: number): boolean {
     if (this.busy) {
       return false;
     }
     if (this.grip === 'corner') {
-      const pull = dragCorner(this.pull, cornerPullOf(dx));
+      const pull = dragCorner(this.pull, cornerPullOf(dx, startX));
       const reached = pull === DEFAULT_CORNER_CONFIG.stopAt && this.pull < pull;
       this.pull = pull;
       this.draw();
