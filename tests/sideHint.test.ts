@@ -24,6 +24,10 @@ describe('the hint of the side squeeze', () => {
     }
   });
 
+  it('still says what to look at first when pulling down', () => {
+    expect(LAST_HINT).toBe('先看邊上花色\n點兩下換咪牌方式\n快速拉 直接開牌');
+  });
+
   it('says what a double tap does, with and without a corner squeeze', () => {
     expect(HAS_CORNER_SQUEEZE).toBe(true);
     expect(sideHint('sides')).toBe(sideHint('sides', true));

@@ -590,14 +590,15 @@ describe('changing the way the last card is squeezed', () => {
   it('writes the side hint in one size at one height, the same for every card', () => {
     const shown = ([7, 8] as const).map((rank) => {
       const { seeSecond, next, press, move, label, view, scene } = setup(undefined, true, { rank, suit: 's' });
-      const usual = { size: label().fontSize, y: label().y };
+      const top = () => label().y - label().height / 2;
+      const place = () => ({ size: label().fontSize, top: Math.round(top() * 100) / 100 });
+      const usual = place();
       seeSecond();
       next();
-      expect({ size: label().fontSize, y: label().y }).toEqual(usual);
+      expect(place()).toEqual(usual);
       next();
       // 測試環境是 375x667 的矮畫面，四行縮到剛好不碰手；放得下時是 52（見 hintLayout）
       const { fontSize } = label();
-      const top = () => label().y - label().height / 2;
       const y = top();
       expect(fontSize).toBeGreaterThanOrEqual(40);
       const texts = [label().text];
@@ -613,7 +614,7 @@ describe('changing the way the last card is squeezed', () => {
       scene.play();
       view.open([{ rank: 2, suit: 'h' }, { rank: 3, suit: 'c' }, { rank: 4, suit: 's' }], 'red');
       scene.play();
-      expect({ size: label().fontSize, y: label().y }).toEqual(usual);
+      expect(place()).toEqual(usual);
       return texts;
     });
     expect(shown[0]).toEqual(shown[1]);
