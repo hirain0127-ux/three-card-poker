@@ -18,7 +18,7 @@ describe('footer buttons', () => {
   it('keeps fold, rebet and start under the same finger', () => {
     // 高度、寬度與離底邊的距離全部按鈕共用一組，只有 x 會不同
     expect(new Set([at('decision').fold, at('collectable').collect, at('settled').rebet, at('betting').start])).toEqual(new Set([360]));
-    expect(SHARED_FOOTER.buttons).toMatchObject({ fromBottom: 60, w: 184, h: 64 });
+    expect(SHARED_FOOTER.buttons).toMatchObject({ fromBottom: 148, w: 184, h: 64 });
   });
 
   it.each([

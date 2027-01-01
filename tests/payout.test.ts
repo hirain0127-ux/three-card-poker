@@ -15,6 +15,9 @@ const {
 } = await import('../src/ui/payout');
 const { PayoutView } = await import('../src/ui/payoutView');
 
+/** 假場景的舞台高度；PayoutView 與 payoutPlaces 要給同一個。 */
+const STAGE_H = 1558;
+
 type Spots = Partial<Record<'ante' | 'pairPlus' | 'sixCard' | 'jackpot', boolean>>;
 
 /** 牌序：玩家三張、莊家三張、JP 兩張。 */
@@ -200,7 +203,7 @@ describe('payout places', () => {
   const boxesOf = (height: number, jpCards: boolean) => {
     const l = tableLayout(height);
     const half = payoutChipSize(l.radius) * 0.4375;
-    const boxes = Object.entries(payoutPlaces(l, jpCards)).flatMap(([spot, { chip, text, tagY }]): Array<[string, Box]> => {
+    const boxes = Object.entries(payoutPlaces(l, jpCards, height)).flatMap(([spot, { chip, text, tagY }]): Array<[string, Box]> => {
       const pile: Box = [chip.x - half, chip.y - half - (PAYOUT_PILE_MAX - 1) * PAYOUT_LIFT, chip.x + half, chip.y + half];
       const left = text.x - text.maxW * text.originX;
       const word: Box = [left, text.y - TEXT_HALF, left + text.maxW, text.y + TEXT_HALF];
@@ -214,7 +217,7 @@ describe('payout places', () => {
     const { l, boxes } = boxesOf(height, jpCards);
     const jpHalf = (l.cardHeight * l.jpCards.scale) / 2;
     const stake = l.radius * 2 * 0.89 * 0.4375;
-    const row = (x: number, w: number): Box => [x - w / 2, height - 143, x + w / 2, height - 97];
+    const row = (x: number, w: number): Box => [x - w / 2, height - SHARED_BALANCE.fromBottom - 23, x + w / 2, height - SHARED_BALANCE.fromBottom + 23];
     const fixed: Record<string, Box> = {
       cards: [0, 0, 720, l.playerBottom],
       ...(jpCards ? { jpCards: [22, l.jpCards.y - jpHalf, 174, l.jpCards.y + jpHalf] as Box } : {}),
@@ -248,11 +251,12 @@ describe('payout places', () => {
 
   it.each(CASES)('pays on the agreed side of each spot at height %i, JP cards %s', (height, jpCards) => {
     const { l, half } = boxesOf(height, jpCards);
-    const p = payoutPlaces(l, jpCards);
+    const p = payoutPlaces(l, jpCards, height);
     const right = (spot: SettledSpot) => p[spot].chip.x + half;
     expect(right('pairPlus')).toBeLessThan(l.pair.x - l.radius);
-    expect(right('ante')).toBeLessThan(360 - l.diamondHalf);
-    expect(right('play')).toBeLessThan(360 - l.play.box / 2);
+    // 2027-01-01 重新校正：Ante 剛好貼著菱形左尖，Play 改放方框右邊
+    expect(right('ante')).toBeCloseTo(360 - l.diamondHalf);
+    expect(p.play.chip.x - half).toBeGreaterThan(360 + l.play.box / 2);
     expect(p.sixCard.chip.x - half).toBeGreaterThan(l.sixCard.x + l.radius);
     // 貼著注區，不會跟到隔壁去；沒有 JP 牌時 Pair Plus 就在正左邊
     expect(p.ante.chip.y - l.anteY).toBeLessThan(l.diamondHalf);
@@ -276,7 +280,7 @@ describe('dealer spot', () => {
     const l = tableLayout(height);
     expect(dealerSpot(l)).toEqual({ x: 360, y: l.dealerY + l.cardHeight / 2 });
     // 每一注都要從玩家的牌上方滑過整張桌面，不是在注區旁冒出來
-    Object.values(payoutPlaces(l, true)).forEach(({ chip }) => expect(chip.y - dealerSpot(l).y).toBeGreaterThan(l.cardHeight));
+    Object.values(payoutPlaces(l, true, height)).forEach(({ chip }) => expect(chip.y - dealerSpot(l).y).toBeGreaterThan(l.cardHeight));
   });
 });
 
@@ -335,7 +339,7 @@ describe('payout view', () => {
   }
   const stack = (x: number, y: number, chips = 1) => ({ x, y, list: Array.from({ length: chips }, () => ({ texture: { key: 'chip-100' } })) }) as never;
   const build = (scene: unknown, hooks: ConstructorParameters<typeof PayoutView>[3] = { onCollect: () => {}, onBanked: () => {} }) =>
-    new PayoutView(scene as never, 1558, { ante: stack(360, 901), play: stack(360, 1002), pairPlus: stack(236, 800, 0) }, hooks);
+    new PayoutView(scene as never, STAGE_H, { ante: stack(360, 901), play: stack(360, 1002), pairPlus: stack(236, 800, 0) }, hooks);
   const show = (view: InstanceType<typeof PayoutView>, snap: SessionSnapshot) =>
     view.show(settlementSummary(snap)!, { jpCards: snap.communityCards.length > 0, returned: snap.jackpotPending ? null : returnedAmount(snap) });
   /** 賠付完停住後，玩家自己收：先跑完賠付的計時器，再按「收回籌碼」。 */
@@ -359,7 +363,7 @@ describe('payout view', () => {
     const { scene, tweens } = fakeScene();
     show(build(scene), round('Kh Kd Tc Qh 9d 7c', { ante: true }).snapshot());
     const pushes = travels(tweens);
-    const places = payoutPlaces(LAYOUT, false);
+    const places = payoutPlaces(LAYOUT, false, STAGE_H);
     expect(pushes.map(({ x, y }) => ({ x, y }))).toEqual([places.ante.chip, places.play.chip]);
     pushes.forEach((push) => {
       expect([push.targets.x, push.targets.y]).toEqual([dealer.x, dealer.y]);
@@ -515,7 +519,7 @@ describe('payout view', () => {
       confirm();
       expect(log).toEqual(['panel', 'confirm', 'busy']);
       expect(view.celebrating).toBe(false);
-      expect(travels(tweens).map(({ x, y }) => ({ x, y }))).toEqual([payoutPlaces(LAYOUT, true).jackpot.chip]);
+      expect(travels(tweens).map(({ x, y }) => ({ x, y }))).toEqual([payoutPlaces(LAYOUT, true, STAGE_H).jackpot.chip]);
       expect(words().slice(main.words.length)).toEqual([`+${snap.jackpot!.net.toLocaleString('zh-TW')}`]);
       expect([timers[1]!.ms, view.collecting]).toEqual([PAYOUT_TIMING.push + PAYOUT_TIMING.pop, false]);
       payThenCollect(view, timers);
@@ -625,7 +629,7 @@ describe('payout view', () => {
       expect(timers[0]!.removed).toBe(true);
       const flights = travels(tweens);
       expect(flights).toHaveLength(4);
-      const places = payoutPlaces(LAYOUT, false);
+      const places = payoutPlaces(LAYOUT, false, STAGE_H);
       expect(flights.slice(2).map(({ targets: { x, y, visible } }) => ({ x, y, visible }))).toEqual(
         [places.ante.chip, places.play.chip].map((chip) => ({ ...chip, visible: true })),
       );
@@ -723,7 +727,7 @@ describe('payout view', () => {
       const snap = winner();
       const { view, timers, busy, hooks, nodes, chips } = start(snap);
       view.tap(0);
-      const places = payoutPlaces(LAYOUT, false);
+      const places = payoutPlaces(LAYOUT, false, STAGE_H);
       const amounts = () => nodes().filter(({ kind }) => kind === 'text').map(({ value, alpha }) => [value, alpha]);
       expect(chips().map(({ x, y }) => ({ x, y }))).toEqual([places.ante.chip, places.play.chip]);
       expect(amounts()).toEqual([['+100', 1], ['+100', 1]]);
@@ -772,7 +776,7 @@ describe('payout view', () => {
       const { view, hooks, chips } = start(session.snapshot());
       view.tap(0);
       expect(view.collectable).toBe(false);
-      const places = payoutPlaces(LAYOUT, true);
+      const places = payoutPlaces(LAYOUT, true, STAGE_H);
       expect(chips().map(({ x, y }) => ({ x, y }))).toEqual([places.ante.chip, places.play.chip]);
       expect([view.collecting, view.banked, hooks.onCollect.mock.calls.length]).toEqual([false, 0, 0]);
       // JP 開完照常派彩，之後才輪到玩家收
@@ -912,7 +916,7 @@ describe('collecting the chips', () => {
       buttonText: '收回籌碼',
       pauseMs: 600, flyMs: 450, staggerMs: 50, ease: 'Quad.easeOut', endScale: 0.35, fadeFrom: 0.7, rollMs: 600, labelFadeMs: 300,
       float: {
-        x: 143, fromBottom: 172, fontSize: 38, color: '#ffe082', stroke: '#1c0a0c', strokeWidth: 8, h: 44, padX: 16, rise: 16, popMs: 200, fadeMs: 200,
+        x: 143, fromBottom: 260, fontSize: 38, color: '#ffe082', stroke: '#1c0a0c', strokeWidth: 8, h: 44, padX: 16, rise: 16, popMs: 200, fadeMs: 200,
       },
     });
     expect(SHARED_PAYOUT).toEqual({

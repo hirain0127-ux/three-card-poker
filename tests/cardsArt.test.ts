@@ -51,7 +51,7 @@ describe('card face files', () => {
     const prepared = prepareCardSvg(
       `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="540"><rect width="359" fill="#ff5555"/><path fill="#5555aa"/>${'<path d="corner" fill="#000000"/>'.repeat(4)}</svg>`,
     );
-    expect(prepared).toContain('width="1080" height="1620" viewBox="0 0 360 540"');
+    expect(prepared).toContain('width="720" height="1080" viewBox="0 0 360 540"');
     expect(prepared).toContain('<rect width="359"');
     expect(prepared).toContain('<path fill=');
     expect(prepared).not.toContain('corner');

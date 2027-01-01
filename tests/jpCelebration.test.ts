@@ -17,7 +17,7 @@ interface Node {
 function fakeScene() {
   const nodes: Node[] = [];
   let timers: Array<{ delay: number; next: number; callback: () => void }> = [];
-  let tweens: Array<{ targets: unknown; repeat?: number; onUpdate?: () => void; onComplete?: () => void; value?: number; delay?: number; duration: number }> = [];
+  let tweens: Array<{ targets: unknown; repeat?: number; onUpdate?: () => void; onComplete?: () => void; value?: number; delay?: number; duration: number; yoyo?: boolean; start: number }> = [];
   let now = 0;
   const make = (kind: string, data: Partial<Node> = {}): Node => {
     const handlers: Record<string, (pointer: { id: number }) => void> = {};
@@ -56,14 +56,20 @@ function fakeScene() {
       },
     },
     tweens: {
-      add: (tween: (typeof tweens)[number]) => { tweens.push(tween); return tween; },
+      add: (tween: (typeof tweens)[number]) => { tweens.push(Object.assign(tween, { start: now })); return tween; },
       killTweensOf: (targets: unknown[]) => { tweens = tweens.filter((tween) => !targets.includes(tween.targets)); },
     },
   };
   return {
     scene, nodes,
     advance: (ms: number) => {
-      for (const end = now + ms; now < end; now += 20) timers.forEach((timer) => { if (timer.next <= now) { timer.next += timer.delay; timer.callback(); } });
+      for (const end = now + ms; now < end; now += 20) {
+        timers.forEach((timer) => { if (timer.next <= now) { timer.next += timer.delay; timer.callback(); } });
+        // 不重複的補間播完就結束，跟 Phaser 一樣；火箭靠 onComplete 炸開並銷毀
+        const over = tweens.filter(({ start, delay = 0, duration, yoyo, repeat = 0 }) => repeat === 0 && start + delay + duration * (yoyo ? 2 : 1) <= now);
+        tweens = tweens.filter((tween) => !over.includes(tween));
+        over.forEach(({ onComplete }) => onComplete?.());
+      }
     },
     alive: () => ({ nodes: nodes.filter(({ dead }) => !dead).length, timers: timers.length, tweens: tweens.length }),
     tweens: () => tweens,
@@ -91,11 +97,11 @@ describe('jackpot celebration panel', () => {
       hand: { y: -84, fontSize: 38, color: '#fff4d6' },
       amount: { y: 26, fontSize: 96, maxW: 520, top: '#fffbe0', bottom: '#ffc72e', stroke: '#4a0610', strokeW: 12, countMs: 1400, popScale: 1.22, popMs: 180 },
       button: { text: '確認', y: 172, w: 300, h: 92, radius: 46, top: '#fff0a8', bottom: '#f0a500', border: '#fffbe0', borderW: 4, fontSize: 40, color: '#7a0c18', pulse: 1.05, pulseMs: 620 },
-      rays: { radius: 620, count: 14, color: '255,214,102', alpha: 0.7, turnMs: 24000 },
+      rays: { radius: 620, count: 14, color: '255,214,102', alpha: 0.7, turnMs: 15000 },
       fireworks: {
-        everyMs: 260,
-        perBurst: 24,
-        maxAlive: 100,
+        everyMs: 200,
+        perBurst: 36,
+        maxAlive: 260,
         spots: [
           { x: 0.2, y: 0.16 },
           { x: 0.82, y: 0.72 },
@@ -107,15 +113,15 @@ describe('jackpot celebration panel', () => {
         colors: [0xffe082, 0xff8a65, 0x8fdcff, 0xf48fb1, 0xfff8e1],
         spark: { size: 28, lifeMs: 900, speedMin: 90, speedMax: 340, gravity: 170, alpha: 0.95, endScale: 0.3 },
       },
-      confetti: { everyMs: 95, maxAlive: 50, w: 12, h: 20, lifeMs: 4600, speedMin: 260, speedMax: 420, drift: 60, spin: 260, colors: [0xffd54f, 0xff5252, 0xfff8e1, 0xffab40, 0xf48fb1] },
+      confetti: { everyMs: 55, maxAlive: 90, w: 12, h: 20, lifeMs: 4600, speedMin: 260, speedMax: 420, drift: 60, spin: 260, colors: [0xffd54f, 0xff5252, 0xfff8e1, 0xffab40, 0xf48fb1] },
     });
   });
 
-  it('starts fireworks and confetti with the panel, never more than 150 pieces at once', () => {
+  it('starts fireworks and confetti with the panel, never more than 350 pieces at once', () => {
     const { of, advance } = open();
     const [sparks, paper] = of('particles');
     expect(sparks!.bursts).toEqual([shared.fireworks.perBurst]);
-    expect(sparks!.config.maxAliveParticles + paper!.config.maxAliveParticles).toBeLessThanOrEqual(150);
+    expect(sparks!.config.maxAliveParticles + paper!.config.maxAliveParticles).toBeLessThanOrEqual(350);
     const before = sparks!.bursts.length;
     advance(10_000);
     // 十秒後還在放
@@ -123,11 +129,16 @@ describe('jackpot celebration panel', () => {
   });
 
   it('does not pile anything up over a minute', () => {
-    const { advance, alive } = open();
-    advance(1000);
+    // 火箭每 540ms 一支、煙火每 200ms 一朵：固定亂數，隔 5400ms 的倍數比，兩邊才在同一拍
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const { advance, alive, of } = open();
+    advance(5400);
     const early = alive();
-    advance(60_000);
+    advance(59_400);
     expect(alive()).toEqual(early);
+    // 火箭真的有放、也有炸開
+    expect(of('particles')[0]!.bursts.filter((count) => count === 46).length).toBeGreaterThan(100);
+    vi.restoreAllMocks();
   });
 
   it('counts up to exactly what the jackpot paid', () => {

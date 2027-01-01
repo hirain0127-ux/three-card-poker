@@ -101,7 +101,7 @@ describe('balance shared with the other table', () => {
   // 兩個遊戲的測試都寫死同一組數字，只改一邊就會紅
   it('uses the agreed place, size and colours', () => {
     expect(SHARED_BALANCE).toEqual({
-      x: 143, fromBottom: 120, w: 214, h: 44, radius: 12, fill: 0x07211a, fillAlpha: 0.95, stroke: 0xd4b15a,
+      x: 143, fromBottom: 208, w: 214, h: 44, radius: 12, fill: 0x07211a, fillAlpha: 0.95, stroke: 0xd4b15a,
       strokeWidth: 2, label: '籌碼', labelSize: 20, amountSize: 36, gap: 8, color: '#ffe082', maxTextW: 198,
     });
   });
@@ -119,7 +119,7 @@ describe('balance shared with the other table', () => {
 describe('footer shared with the other table', () => {
   it('stacks the chips at the lower right with touch areas that do not overlap', () => {
     const { x, fromBottom, hitRadius } = SHARED_FOOTER.chips;
-    expect([x, ...fromBottom]).toEqual([638, 396, 280, 164]);
+    expect([x, ...fromBottom]).toEqual([638, 484, 368, 252]);
     expect(fromBottom[0] - fromBottom[1]).toBeGreaterThanOrEqual(hitRadius * 2);
     expect(fromBottom[1] - fromBottom[2]).toBeGreaterThanOrEqual(hitRadius * 2);
     expect(x + SHARED_FOOTER.chips.glow.radius).toBeLessThan(700);

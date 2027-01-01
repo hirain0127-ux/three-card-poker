@@ -4,14 +4,14 @@ import { ThreeCardPokerSession } from '../src/game/session';
 import { resetJackpot } from '../src/jackpot/sharedJackpot';
 import { ButtonSwapGuard } from '../src/ui/buttonSwapGuard';
 import { footerButtons, type FooterButton } from '../src/ui/footerButtons';
-import { SHARED_FOOTER, SHARED_GESTURE } from '../src/ui/sharedLayout';
+import { SHARED_BALANCE, SHARED_FOOTER, SHARED_GESTURE } from '../src/ui/sharedLayout';
 import { TableGestures } from '../src/ui/tableGestures';
 import { tableLayout } from '../src/ui/tableLayout';
 import sceneSource from '../src/scenes/GameScene.ts?raw';
 import { stackedDeck } from './helpers';
 
 vi.mock('phaser', () => ({ default: {} }));
-const { chipTrayShown, feltActions, onBlankFelt } = await import('../src/ui/feltGestures');
+const { chipTrayShown, feltActions, feltGestureZone, GESTURE_SWIPE_ONLY } = await import('../src/ui/feltGestures');
 type TableAction = import('../src/ui/feltGestures').TableAction;
 
 const H = 1558;
@@ -33,7 +33,10 @@ function table(bankroll = 10_000) {
   };
   const down = (at: number, x = 60, y = 1000) => {
     const ready = (button: FooterButton) => guard.accepts(button, at) && (button !== 'rebet' || session.snapshot().lastBets !== null);
-    gestures.down(1, x, y, at, !animating && onBlankFelt(tableLayout(H), H, x, y, chipTrayShown(session.snapshot().phase)) ? feltActions(ready) : null);
+    const zone = animating ? 'none' : feltGestureZone(tableLayout(H), H, x, y, chipTrayShown(session.snapshot().phase));
+    const actions = feltActions(ready);
+    // 注區與籌碼只留上滑，跟場景的 pressFelt 一樣
+    gestures.down(1, x, y, at, zone === 'none' ? null : zone === 'full' ? actions : actions.swipeUp ? { swipeUp: actions.swipeUp } : {});
   };
   const up = (at: number, x: number, y: number) => {
     const action = gestures.up(1, x, y, at);
@@ -73,9 +76,9 @@ describe('folding with a swipe up', () => {
   });
 
   it.each([
-    ['too short', { dy: -119 }], ['too slow', { ms: 701 }], ['too slanted', { dx: 101 }], ['down', { dy: 200 }], ['sideways', { dx: 200, dy: 0 }],
+    ['too short', { dy: -89 }], ['too slow', { ms: 901 }], ['too slanted', { dx: 134 }], ['down', { dy: 200 }], ['sideways', { dx: 200, dy: 0 }],
   ])('ignores a swipe that is %s', (_name, swipe) => {
-    expect(SHARED_GESTURE.swipeUp).toEqual({ minUp: 120, steep: 2, maxMs: 700 });
+    expect(SHARED_GESTURE.swipeUp).toEqual({ minUp: 90, steep: 1.5, maxMs: 900 });
     const t = table();
     t.deal();
     t.swipe(1000, swipe);
@@ -112,32 +115,55 @@ describe('folding with a swipe up', () => {
 });
 
 describe('where a gesture may start', () => {
-  it.each([1280, 1558])('leaves out every button, spot and chip at height %i', (height) => {
+  // 2027-01-01 放寬：牌面與空白處全部可以，注區與籌碼只能上滑，按鈕、Play 與籌碼框以下不行
+  it.each([1280, 1558])('allows everything, only swipes or nothing by place at height %i', (height) => {
     const l = tableLayout(height);
-    const blank = (x: number, y: number, trayShown = true) => onBlankFelt(l, height, x, y, trayShown);
+    const zone = (x: number, y: number, trayShown = true) => feltGestureZone(l, height, x, y, trayShown);
+    const both = (at: [number, number]) => [zone(...at), zone(...at, false)];
     const { spotMargin } = SHARED_GESTURE;
-    const busy: Array<[string, number, number]> = [
-      ['咪牌', 378, 36], ['重置', 656, 36], ['Pair Plus', l.pair.x, l.pair.y], ['6 Card', l.sixCard.x, l.sixCard.y], ['JP', 360, l.jpY],
-      ['Ante', 360, l.anteY], ['Play', 360, l.play.y], ['Play 角落', 360 + l.play.box / 2, l.play.y + l.play.box / 2],
-      ['Pair Plus 外圈', l.pair.x - l.radius - spotMargin, l.pair.y], ['籌碼框', 143, height - 120], ['開始', 360, height - 60],
+    const none: Array<[string, number, number]> = [
+      ['賠率', 570, 36], ['規則', 656, 36], ['Play', 360, l.play.y], ['Play 角落', 360 + l.play.box / 2, l.play.y + l.play.box / 2],
+      ['籌碼框', SHARED_BALANCE.x, height - SHARED_BALANCE.fromBottom], ['開始', 360, height - SHARED_FOOTER.buttons.fromBottom],
     ];
-    expect(busy.filter(([, x, y]) => blank(x, y) || blank(x, y, false))).toEqual([]);
-    // 籌碼、兩顆之間與外圍 24：看得到時不算空白，收起後算
+    expect(none.map(([name, ...at]) => [name, ...both(at)])).toEqual(none.map(([name]) => [name, 'none', 'none']));
+    const swipe: Array<[string, number, number]> = [
+      ['Pair Plus', l.pair.x, l.pair.y], ['6 Card', l.sixCard.x, l.sixCard.y], ['JP', 360, l.jpY], ['Ante', 360, l.anteY],
+      ['Pair Plus 外圈', l.pair.x - l.radius - spotMargin, l.pair.y],
+    ];
+    expect(swipe.map(([name, ...at]) => [name, ...both(at)])).toEqual(swipe.map(([name]) => [name, 'swipe', 'swipe']));
+    // 籌碼、兩顆之間與外圍 24：看得到時只能上滑，收起後就是一般桌面
     const { x, fromBottom, hitRadius } = SHARED_FOOTER.chips;
     const reach = hitRadius + spotMargin;
-    const tray = [...fromBottom.map((up) => [x, height - up]), [x, height - 338], [x, height - 222], [x - reach, height - 280]] as Array<[number, number]>;
-    expect(tray.map((at) => [blank(...at), blank(...at, false)])).toEqual(tray.map(() => [false, true]));
-    expect(blank(x - reach - 1, height - 280)).toBe(true);
-    // 注區左右兩側是空的
-    expect([blank(60, l.play.y), blank(560, l.play.y - 40)]).toEqual([true, true]);
+    const tray = [...fromBottom.map((up) => [x, height - up]), [x, height - 426], [x, height - 310], [x - reach, height - 368]] as Array<[number, number]>;
+    expect(tray.map(both)).toEqual(tray.map(() => ['swipe', 'full']));
+    expect(zone(x - reach - 1, height - 368)).toBe('full');
+    // 牌面與注區左右兩側
+    expect([zone(360, l.dealerY), zone(360, l.playerY), zone(60, l.play.y - 40), zone(560, l.play.y - 40, false)]).toEqual(Array(4).fill('full'));
   });
 
-  it('ignores a swipe that starts on a spot', () => {
+  it('takes a swipe that starts on a spot, but not one from the Play box', () => {
+    const { anteY, play } = tableLayout(H);
+    const onPlay = table();
+    onPlay.deal();
+    onPlay.swipe(1000, { x: 360, y: play.y });
+    expect(onPlay.done).toEqual([]);
+    const onAnte = table();
+    onAnte.deal();
+    onAnte.swipe(1000, { x: 360, y: anteY });
+    expect(onAnte.done).toEqual([['fold', true]]);
+  });
+
+  // 兩個遊戲的測試都寫死同一組數字，只改一邊就會紅
+  it('uses the double tap agreed with the other table', () => {
+    expect(SHARED_GESTURE.doubleTap).toEqual({ ms: 450, radius: 90 });
+  });
+
+  it('leaves a double tap on a spot to the bets', () => {
     const t = table();
-    t.deal();
-    const { anteY } = tableLayout(H);
-    t.swipe(1000, { x: 360, y: anteY });
-    expect(t.done).toEqual([]);
+    t.session.placeBet('ante');
+    t.show('betting', 0);
+    t.doubleTap(1000, 360, tableLayout(H).anteY);
+    expect([t.done, t.session.snapshot().phase]).toEqual([[], 'betting']);
   });
 });
 
@@ -258,7 +284,7 @@ describe('the place of the chips once they are put away', () => {
   it('does nothing while jackpot chips, cards or payouts move, or before the cards have landed', () => {
     const t = table();
     t.deal();
-    // 收 JP、發牌、咪牌途中沒有按鈕
+    // 收 JP、發牌、瞇牌途中沒有按鈕
     t.show(null, 1000);
     t.swipe(2000, chip);
     t.doubleTap(3000, chip.x, chip.y);
@@ -285,14 +311,22 @@ describe('the place of the chips once they are put away', () => {
     for (const at of [1250, 1600, 2400]) {
       t.doubleTap(at, chip.x, chip.y);
       t.doubleTap(at + 200, chip.x, chip.y + 58);
-      t.swipe(at + 400, chip);
     }
     expect([t.done, t.session.snapshot().phase]).toEqual([[['rebet', true]], 'betting']);
+    // 籌碼上可以上滑，還是只有重複下注，不會開始
+    t.swipe(3000, chip);
+    expect([t.done, t.session.snapshot().phase]).toEqual([[['rebet', true], ['rebet', true]], 'betting']);
+    expect(t.session.snapshot()).toMatchObject({ ante: 100, bankroll: 9_800 });
   });
 
   it('shows the chips and guards their place by the same rule in the scene', () => {
     expect((['betting', 'decision', 'settled'] as const).map(chipTrayShown)).toEqual([true, false, false]);
     expect(sceneSource).toContain('this.chipLayer.setVisible(chipTrayShown(snap.phase));');
-    expect(sceneSource).toMatch(/trayShown = chipTrayShown\(this\.session\.snapshot\(\)\.phase\);\s+const blank = clear && [^;]*onBlankFelt\(LAYOUT, GAME_HEIGHT, x, y, trayShown\);/);
+    expect(sceneSource).toMatch(/trayShown = chipTrayShown\(this\.session\.snapshot\(\)\.phase\);\s+const zone = feltGestureZone\(LAYOUT, GAME_HEIGHT, x, y, trayShown\);/);
+    // 手指底下是按鈕或彈窗就不算；注區與籌碼的名字一樣，只留上滑
+    expect(sceneSource).toMatch(/covered = top !== undefined && top\.name !== GESTURE_SWIPE_ONLY;\s+if \(zone === 'none' \|\| covered\) \{\s+this\.gestures\.down\(pointer\.id, x, y, at, null\);/);
+    expect(sceneSource).toContain("zone === 'swipe' ? (actions.swipeUp ? { swipeUp: actions.swipeUp } : {}) : actions,");
+    for (const hit of ['this.jpSensor', 'pairHit', 'sixCardHit', 'anteHit', 'hit']) expect(sceneSource).toContain(`${hit}.setName(GESTURE_SWIPE_ONLY);`);
+    expect(GESTURE_SWIPE_ONLY).toBe('gesture-swipe-only');
   });
 });
