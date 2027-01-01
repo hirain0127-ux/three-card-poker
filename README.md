@@ -71,7 +71,8 @@ npm run preview
 - `src/ui/cardArt/cardFaces.ts`：載入與畫牌
 - `src/ui/cardArt/cardLayout.ts`：花色排列、角標字形與尺寸
 - `src/ui/cardArt/pen.ts`：顏色與畫筆
-- `src/ui/cardArt/aceOfSpades.ts`：黑桃 A 圖樣
+- `src/ui/cardArt/aceOfSpades.ts`：黑桃 A 圖樣（原版，HB 字樣在上方）
+- `src/ui/cardArt/spadeAHbLow.ts`：遊戲用的黑桃 A，沿用原版，HB 字樣改到大黑桃下方
 
 唯一的外部型別是 `Card { rank: 2–14, suit: 's' | 'h' | 'd' | 'c' }`。用法：
 

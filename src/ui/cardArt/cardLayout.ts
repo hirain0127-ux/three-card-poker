@@ -77,6 +77,12 @@ export const PIPS: Partial<Record<Rank, readonly Pip[]>> = {
   10: [...corners, ...pair(INNER_DX, -INNER_DY), ...pair(INNER_DX, INNER_DY), pip(0, -TEN_DY), pip(0, TEN_DY)],
 };
 
+/** 黑桃 A 的 HB 字樣實際的範圍，畫法在 spadeAHbLow.ts。 */
+export const SPADE_A_HB: Box = { left: 298, right: 450, top: 836, bottom: 912 };
+
+/** 黑桃 A 整片圖樣的範圍，從花環頂到 HB 字樣。 */
+export const SPADE_A_ART: Box = { left: 38, right: 705, top: 184, bottom: SPADE_A_HB.bottom };
+
 /** 人頭牌的框線。 */
 export const COURT_FRAME: Box = { left: 123.7, right: 626.3, top: 117.5, bottom: 932.5 };
 export const COURT_FRAME_LINE = 5.5;

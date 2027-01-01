@@ -5,7 +5,6 @@
  */
 import type { Card, Rank, Suit } from '../../rules/cards';
 import { COURT_SVG_URLS } from '../../../casino-integration/pokerOriginal/cardAssets';
-import { drawAceOfSpades } from './aceOfSpades';
 import {
   COURT_FRAME,
   COURT_FRAME_LINE,
@@ -19,6 +18,7 @@ import {
   indexSuitBox,
 } from './cardLayout';
 import { CARD_BLACK, CARD_RED, GOLD, NAVY, PAPER, drawSuitSized, pathOf, type Ctx } from './pen';
+import { drawSpadeAHbLow } from './spadeAHbLow';
 
 export { FACE_HEIGHT, FACE_WIDTH } from './cardLayout';
 
@@ -123,7 +123,7 @@ export function drawFace(ctx: Ctx, card: Card): void {
     }
     drawCourt(ctx, image, card.suit, color);
   } else if (card.rank === 14 && card.suit === 's') {
-    drawAceOfSpades(ctx);
+    drawSpadeAHbLow(ctx);
   } else {
     drawPips(ctx, card, color);
   }
