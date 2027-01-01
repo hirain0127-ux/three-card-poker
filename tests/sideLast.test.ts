@@ -14,7 +14,8 @@ vi.mock('../src/ui/widgets', () => ({
     scene.openAll = press;
     return { container: scene.make('button') };
   },
-  addLabel: (scene: FakeScene) => scene.make('label'),
+  addLabel: (scene: FakeScene, x: number, y: number, _text: string, size: number) =>
+    scene.make('label').setPosition(x, y).setFontSize(size),
 }));
 
 const { SqueezeView } = await import('../src/ui/squeezeView');
@@ -33,7 +34,9 @@ class FakeObject {
   scaleY = 1;
   rotation = 0;
   width = 100;
+  height = 218;
   text = '';
+  fontSize = 0;
   handlers = new Map<string, Handler>();
   constructor(readonly kind: string, public texture = '', readonly children: FakeObject[] = []) {}
   setPosition(x: number, y: number) { this.x = x; this.y = y; return this; }
@@ -42,6 +45,8 @@ class FakeObject {
   setTexture(texture: string) { this.texture = texture; return this; }
   setRotation(rotation: number) { this.rotation = rotation; return this; }
   setScale(x: number, y = x) { this.scaleX = x; this.scaleY = y; return this; }
+  setFontSize(size: number) { this.fontSize = size; return this; }
+  setLineSpacing() { return this; }
   setText(text: string) { this.text = text; return this; }
   on(event: string, handler: Handler) { this.handlers.set(event, handler); return this; }
   setInteractive() { return this; }
@@ -142,6 +147,7 @@ function setup(seen: Card = { rank: 9, suit: 'c' }, lifted = true, last: Card = 
     .filter(({ texture, visible, alpha }) => /^(last-hand|glove-theme-(portrait|landscape))/.test(texture) && visible && alpha > 0);
   return { scene, view, onDone, layer, press, move, release, enterLast, seeSecond, doubleTap, next, swipe, hands,
     hint: () => scene.made.find(({ kind }) => kind === 'label')!.text,
+    label: () => scene.made.find(({ kind }) => kind === 'label')!,
     get third() { return card(`large-${last.rank}${last.suit}`); }, get second() { return card(`large-${seen.rank}${seen.suit}`); }, get first() { return card('large-13h'); } };
 }
 
@@ -539,5 +545,33 @@ describe('changing the way the last card is squeezed', () => {
     expect(hint()).toContain('點兩下換咪牌方式');
     next();
     expect(hint()).toContain('點兩下開牌');
+  });
+
+  // 決策者 2027-01-01 18:54
+  it('writes the hint bigger in the side squeeze only, the same for every card', () => {
+    const shown = ([7, 8] as const).map((rank) => {
+      const { seeSecond, next, press, move, label, view, scene } = setup(undefined, true, { rank, suit: 's' });
+      const usual = { size: label().fontSize, y: label().y };
+      seeSecond();
+      next();
+      expect({ size: label().fontSize, y: label().y }).toEqual(usual);
+      next();
+      expect(label().fontSize).toBe(52);
+      const texts = [label().text];
+      now += 1000;
+      press();
+      for (let i = 0; i < 20; i += 1) {
+        move(8);
+        texts.push(label().text);
+      }
+      scene.openAll();
+      scene.play();
+      view.open([{ rank: 2, suit: 'h' }, { rank: 3, suit: 'c' }, { rank: 4, suit: 's' }], 'red');
+      scene.play();
+      expect({ size: label().fontSize, y: label().y }).toEqual(usual);
+      return texts;
+    });
+    expect(shown[0]).toEqual(shown[1]);
+    expect(shown[0]!.every((text) => text.includes('吹？還是頂？'))).toBe(true);
   });
 });
