@@ -54,7 +54,8 @@ export function sideFace(card: Card): SideFace {
   return turnsForSide(card) ? turnedFace(face) : face;
 }
 
-function uprightFace(card: Card): SideFace {
+/** 這張牌正著擺的樣子；咪角用。 */
+export function uprightFace(card: Card): SideFace {
   const number = indexNumberBox(card.rank);
   const suit = indexSuitBox(card.suit);
   const near: SideBox = {

@@ -31,8 +31,8 @@ import { HAND_SPRITES, type HandName } from './hands';
 import { eventTime } from './eventTime';
 import { RENDER_SCALE } from './hiDpi';
 import { SideLast } from './sideLast';
-import { FAST_OPEN } from './sideHint';
-import { hintY } from './sideLayout';
+import { FAST_OPEN, HAS_CORNER_SQUEEZE } from './sideHint';
+import { hintY, sideHintSize, sideHintX } from './sideLayout';
 import { TableGestures } from './tableGestures';
 import { addButton, addLabel } from './widgets';
 import { hbCartoonHand, hbGloveAlignment, hbSqueezeHandsMode } from '../../casino-integration/pokerOriginal/hbStorage';
@@ -62,7 +62,7 @@ const CARD_CENTER = { x: 353, y: 455 + VIDEO_TOP };
 
 /**
  * 最後一張的咪法（決策者 2027-01-01）：每局從往右咪開始，咪牌時在畫面任何地方點兩下就換下一種：
- * 往右咪（橫拉）→ 橫式往下咪 → 邊咪（sideLast.ts）→ 直接開牌。換的時候三張重新疊好、蓋住第三張。
+ * 往右咪（橫拉）→ 橫式往下咪 → 邊咪 → 咪角（都在 sideLast.ts）→ 直接開牌。換的時候三張重新疊好、蓋住第三張。
  * 橫式往下咪跟德州撲克一樣：上面兩張往下推，先看邊上花色，八成揭曉。沒有直式。
  * 任何時候快速往右、左、下滑都直接開牌。
  */
@@ -75,8 +75,8 @@ const COVER_MS = 140;
 
 /** 提示字在 390 寬的手機上約 24px。 */
 const HINT_SIZE = 44;
-/** 邊咪的提示字比較大，390 寬的手機上約 28px（決策者 2027-01-01 18:54）。 */
-const SIDE_HINT_SIZE = 52;
+/** 邊咪、咪角的提示字比較大（決策者 2027-01-01 18:54）。 */
+const SIDE_HINT_SIZE = sideHintSize(GAME_HEIGHT);
 const HINT_CHANGE = '點兩下換咪牌方式';
 const LAST_HINT = `往下拉，先看邊上花色\n${HINT_CHANGE}\n${FAST_OPEN}`;
 
@@ -178,7 +178,7 @@ export class SqueezeView {
   private back: CardBackColor = 'red';
   private finishing = false;
   private lastX = 0;
-  /** slide：橫拉三張；gather：收攏轉橫中；last：橫式往下咪最後一張；side：邊咪最後一張。 */
+  /** slide：橫拉三張；gather：收攏轉橫中；last：橫式往下咪最後一張；side：邊咪和咪角，都由 SideLast 畫。 */
   private mode: 'slide' | 'gather' | 'last' | 'side' = 'slide';
   private lastProgress = 0;
   private lastHands: LastHandSet;
@@ -247,7 +247,10 @@ export class SqueezeView {
     this.side = new SideLast(
       scene,
       { layer: this.cardLayer, images: this.cardImages, shadows: this.shadows },
-      (text) => this.setHint(text, SIDE_HINT_SIZE),
+      (text, grip) => {
+        this.setHint(text, SIDE_HINT_SIZE);
+        if (grip === 'side') this.hint.setX(sideHintX(this.hint.width));
+      },
       () => this.runPending(),
       () => this.finish(),
     );
@@ -257,6 +260,7 @@ export class SqueezeView {
         this.lastHands.shadow,
         ...behind,
         this.lastHands.back,
+        ...this.side.behind,
         this.cardLayer,
         ...front,
         this.lastHands.front,
@@ -597,10 +601,12 @@ export class SqueezeView {
 
   /** 點兩下：換下一種咪法。牌還在動就先記著。 */
   private next(): void {
-    if (this.lifting || this.mode === 'gather' || (this.mode === 'side' && this.side.entering)) {
+    if (this.lifting || this.mode === 'gather' || (this.mode === 'side' && (this.side.entering || this.side.crossing))) {
       this.pending = 'next';
     } else if (this.mode === 'last') {
       this.coverThenSide();
+    } else if (this.mode === 'side' && HAS_CORNER_SQUEEZE && this.side.canCross) {
+      this.side.toCorner();
     } else if (this.mode === 'side') {
       this.side.pullOut();
     } else if (this.thirdSeen) {

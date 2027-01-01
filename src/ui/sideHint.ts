@@ -7,8 +7,11 @@ export const FAST_OPEN = '快速拉 直接開牌';
 /** 第二行的問句；要換文案只改這裡（決策者 2027-01-01 18:54）。 */
 export const SIDE_ASK = '吹？還是頂？';
 
-/** 有沒有第四種「咪角」。還沒做，邊咪點兩下是開牌；做好後改成 true，並接上切換。 */
-export const HAS_CORNER_SQUEEZE: boolean = false;
+/** 有沒有第四種「咪角」。true：邊咪點兩下換到咪角；false：邊咪點兩下直接開牌（決策者 2027-01-01 19:34 起開啟）。 */
+export const HAS_CORNER_SQUEEZE: boolean = true;
+
+/** 咪角的提示；要換文案只改這裡。 */
+export const CORNER_HINT = `點兩下開牌\n${FAST_OPEN}`;
 
 const PULL: Record<SidePhase, string> = {
   sides: '往右慢慢拉，先看兩邊',
