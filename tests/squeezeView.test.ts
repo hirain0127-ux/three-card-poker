@@ -77,6 +77,9 @@ class FakeObject {
   setText() { return this; }
   setFontSize() { return this; }
   setLineSpacing() { return this; }
+  setX(x: number) { this.x = x; return this; }
+  setY(y: number) { this.y = y; return this; }
+  text = '';
   style = { getTextMetrics: () => ({ fontSize: 50 }) };
   width = 400;
   height = 170;

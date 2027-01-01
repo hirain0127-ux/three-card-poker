@@ -10,7 +10,7 @@ export type HintKind = 'slide' | 'last' | 'side' | 'corner';
 export const HINT_LINE = 1.1;
 
 /** 放得下時的字級。邊咪、咪角比較大，390 寬的手機上約 28px（決策者 2027-01-01 18:54），其他約 24px。 */
-const SIZE: Record<HintKind, number> = { slide: 44, last: 44, side: 52, corner: 52 };
+export const HINT_SIZE: Record<HintKind, number> = { slide: 44, last: 44, side: 52, corner: 52 };
 const SMALLEST = 34;
 /** 離畫面上緣和左緣。 */
 const EDGE = 8;
@@ -38,19 +38,88 @@ function handTop(kind: HintKind, right: number): number {
   return y0 + ((y1 - y0) * (right - x0)) / (x1 - x0);
 }
 
-/** 從平常的字級往下找，第一個放得進畫面上緣和手之間的。measure 量出這個字級的框多大（含黑底）。 */
+export interface HintBox {
+  /** 含黑底。 */
+  width: number;
+  height: number;
+  /** 換成這句時，手已經往右移了多遠。 */
+  shift: number;
+}
+
+/** 框中心的 x。邊咪靠左放，離右上進來的手遠一點。 */
+export function hintX(kind: HintKind, width: number): number {
+  return kind === 'side' ? Math.min(GAME_WIDTH / 2, width / 2 + EDGE) : GAME_WIDTH / 2;
+}
+
+/** 箭頭只有往右、往下兩組，四種咪法共用（決策者 2027-01-01 22:08）。 */
+export type ArrowWay = 'right' | 'down';
+export const ARROW_WAY: Record<HintKind, ArrowWay> = { slide: 'right', last: 'down', side: 'right', corner: 'right' };
+/** 箭頭離提示框這麼遠；粗細在 thin 和 thick 之間，照空間決定。span 是往下那組最多滑過的範圍。 */
+const ARROW = { gap: 8, thin: 32, thick: 56, right: { length: 170, travel: 110 }, down: { span: 200, head: 0.62 } };
+/** 橫式往下咪：手和牌最高到這裡。咪角：左手指和牌最高到這裡。 */
+const LAST_TOP = 344;
+const CORNER_TOP = 336;
+
+/** 剛進入這種咪法時，箭頭最低可以到哪裡（以原始高度排的 y）。x 是箭頭的中心。 */
+function arrowFloor(kind: HintKind, x: number): number {
+  if (kind === 'last') return LAST_TOP - GAP;
+  if (kind === 'corner') return CORNER_TOP - GAP;
+  return handTop(kind, x + (ARROW.right.length + ARROW.right.travel) / 2) - GAP;
+}
+
+/**
+ * 從平常的字級往下找，第一個放得進畫面上緣和手之間的，和框的上緣。
+ * boxes 是這個字級下，這種咪法會出現的每一句各多大，第一個是剛進入時的那句，它下面還要留箭頭的位置。
+ * 每一句共用一個字級和上緣，拉牌時才不會跳。橫式往下咪的字跟往右咪放在同一個地方。
+ */
 export function fitHint(
   kind: HintKind,
-  measure: (size: number) => { width: number; height: number },
+  boxes: (size: number) => readonly HintBox[],
   offset = DESIGN_OFFSET_Y,
-): { size: number; x: number; y: number } {
-  for (let size = SIZE[kind]; ; size -= 1) {
-    const { width, height } = measure(size);
-    // 邊咪靠左放，離右上進來的手遠一點
-    const x = kind === 'side' ? Math.min(GAME_WIDTH / 2, width / 2 + EDGE) : GAME_WIDTH / 2;
-    const lowest = handTop(kind, x + width / 2) + offset - GAP;
-    if (height + EDGE <= lowest || size <= SMALLEST) {
-      return { size, x, y: Math.max(EDGE + height / 2, Math.min(CENTER_Y + offset, lowest - height / 2)) };
+): { size: number; top: number } {
+  if (kind === 'last') {
+    return fitHint('slide', boxes, offset);
+  }
+  for (let size = HINT_SIZE[kind]; ; size -= 1) {
+    const all = boxes(size);
+    const entry = all[0]!;
+    const floor = arrowFloor(kind, hintX(kind, entry.width)) + offset - entry.height - ARROW.gap;
+    const textTop = Math.min(
+      ...all.map(({ width, height, shift }) => handTop(kind, hintX(kind, width) + width / 2 - shift) + offset - GAP - height),
+    );
+    if (Math.min(textTop, floor - ARROW.thin) >= EDGE || size <= SMALLEST) {
+      return { size, top: Math.max(EDGE, Math.min(CENTER_Y + offset - entry.height / 2, textTop, floor - ARROW.thick)) };
     }
   }
+}
+
+/** 黑底在文字外面留多少。 */
+export const HINT_PAD = { x: 26, y: 10 };
+
+/** 箭頭滑過的範圍：中心、箭頭的長和粗、來回的距離。 */
+export interface GuideArea {
+  x: number;
+  y: number;
+  length: number;
+  thickness: number;
+  travel: number;
+  way: ArrowWay;
+}
+
+/** 箭頭在提示框和手之間，沿著拉的方向滑。box 是剛進入時的提示框。 */
+export function guideArea(
+  kind: HintKind,
+  box: { x: number; top: number; height: number },
+  offset = DESIGN_OFFSET_Y,
+): GuideArea {
+  const from = box.top + box.height + ARROW.gap;
+  const room = arrowFloor(kind, box.x) + offset - from;
+  const way = ARROW_WAY[kind];
+  if (way === 'down') {
+    const span = Math.min(ARROW.down.span, room);
+    const length = span * ARROW.down.head;
+    return { x: box.x, y: from + span / 2, length, thickness: ARROW.thick, travel: span - length, way };
+  }
+  const thickness = Math.min(ARROW.thick, room);
+  return { x: box.x, y: from + thickness / 2, ...ARROW.right, thickness, way };
 }

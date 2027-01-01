@@ -31,8 +31,11 @@ import { HAND_SPRITES, type HandName } from './hands';
 import { eventTime } from './eventTime';
 import { RENDER_SCALE } from './hiDpi';
 import { SideLast } from './sideLast';
-import { FAST_OPEN, HAS_CORNER_SQUEEZE } from './sideHint';
-import { HINT_LINE, fitHint, type HintKind } from './hintLayout';
+import { HAS_CORNER_SQUEEZE, LAST_HINT, SIDE_HINTS, SLIDE_HINTS } from './sideHint';
+import { SIDE_CARD } from './sideLayout';
+import { HintArrow } from './hintArrow';
+import { HINT_LINE, HINT_PAD, HINT_SIZE, fitHint, guideArea, hintX, type HintKind } from './hintLayout';
+import { reducedMotion } from './jpCelebration';
 import { TableGestures } from './tableGestures';
 import { addButton, addLabel } from './widgets';
 import { hbCartoonHand, hbGloveAlignment, hbSqueezeHandsMode } from '../../casino-integration/pokerOriginal/hbStorage';
@@ -67,14 +70,14 @@ const CARD_CENTER = { x: 353, y: 455 + VIDEO_TOP };
  * 任何時候快速往右、左、下滑都直接開牌。
  */
 const LAST = 'landscape';
+/** 手指移動超過這麼多才算開始拉，點兩下時的抖動不算。 */
+const PULL_STARTS = 6;
 const GATHER_MS = 420;
 /** 還沒看到第二張就換咪法時，先拉到剛好看見第二張的數字，停一下再收起來。 */
 const SECOND_OPEN_MS = 260;
 const SECOND_LOOK_MS = 500;
 const COVER_MS = 140;
 
-const HINT_CHANGE = '點兩下換咪牌方式';
-const LAST_HINT = `往下拉，先看邊上花色\n${HINT_CHANGE}\n${FAST_OPEN}`;
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
@@ -154,9 +157,11 @@ export class SqueezeView {
   private themeBase = { x: 0, y: 0 };
   private readonly handBase = new Map<HandName, { x: number; y: number }>();
   private readonly hint: Phaser.GameObjects.Text;
-  /** 提示的咪法和行數；同一種咪法裡換字，字級和高度都不變。 */
-  private hintFor = '';
-  private hintSize = 0;
+  /** 進入每種咪法時滑一次的方向箭頭。 */
+  private readonly arrow: HintArrow;
+  /** 提示是哪一種咪法的；同一種裡換字，字級和上緣都不變。 */
+  private hintKind: HintKind | null = null;
+  private hintTop = 0;
   private readonly openAll: Phaser.GameObjects.Container;
   /** 橫拉時原本的快速往右滑。 */
   private readonly fling = new FlingTracker();
@@ -237,7 +242,8 @@ export class SqueezeView {
       this.themeRight = layers ? layer(layers.right) : undefined;
     }
     this.lastHands = this.makeLastHands();
-    this.hint = addLabel(scene, GAME_WIDTH / 2, 0, '', undefined, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
+    this.hint = addLabel(scene, GAME_WIDTH / 2, 0, '', undefined, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(HINT_PAD.x, HINT_PAD.y, HINT_PAD.x, HINT_PAD.y);
+    this.arrow = new HintArrow(scene);
     // 上限跟牌桌下排一起預留系統導覽安全距離（2026-12-31 上移
     // 88 單位）：短舞台上全部打開鍵不再貼底被導覽列壓住；長舞台
     // 本來就停在設計位置，不受影響。
@@ -246,7 +252,7 @@ export class SqueezeView {
       scene,
       { layer: this.cardLayer, images: this.cardImages, shadows: this.shadows },
       (text, grip) => this.setHint(text, grip),
-      () => this.runPending(),
+      () => this.entered(),
       () => this.finish(),
     );
     this.root = scene.add
@@ -263,6 +269,7 @@ export class SqueezeView {
         ...(this.themeRight ? [this.themeRight] : []),
         ...this.side.objects,
         this.hint,
+        this.arrow.image,
         this.openAll,
       ])
       .setDepth(50)
@@ -400,6 +407,7 @@ export class SqueezeView {
     this.pending = null;
     this.thirdSeen = false;
     this.taps.reset();
+    this.arrow.reset();
     this.dragging = false;
     this.finishing = false;
     this.side.hide();
@@ -508,10 +516,11 @@ export class SqueezeView {
     this.hint.setVisible(true);
     this.openAll.setVisible(true);
     this.layout();
-    this.runPending();
+    this.entered();
   }
 
   hide(): void {
+    this.arrow.stop();
     this.root.setVisible(false);
     this.lifting = false;
     this.dragging = false;
@@ -525,6 +534,7 @@ export class SqueezeView {
   }
 
   update(): void {
+    this.arrow.tick(performance.now());
     if (this.visible && !this.lifting && !this.finishing && this.mode === 'slide') {
       this.state = tickSqueeze(this.state, performance.now(), this.config);
     }
@@ -542,6 +552,9 @@ export class SqueezeView {
     const y = pointer.y / RENDER_SCALE;
     this.taps.move(pointer.id, x, y);
     this.swipe.move(x, y, eventTime(pointer));
+    if (Math.hypot(x - this.dragStart.x, y - this.dragStart.y) > PULL_STARTS) {
+      this.arrow.stop();
+    }
     if (this.lifting) {
       this.lastX = x;
       this.lastY = y;
@@ -596,6 +609,7 @@ export class SqueezeView {
 
   /** 點兩下：換下一種咪法。牌還在動就先記著。 */
   private next(): void {
+    this.arrow.stop();
     if (this.lifting || this.mode === 'gather' || (this.mode === 'side' && (this.side.entering || this.side.crossing))) {
       this.pending = 'next';
     } else if (this.mode === 'last') {
@@ -615,6 +629,7 @@ export class SqueezeView {
 
   /** 快速一滑：直接開牌。 */
   private openNow(): void {
+    this.arrow.stop();
     if (this.lifting) {
       this.pending = 'open';
     } else if (this.mode === 'side' && !this.side.entering) {
@@ -751,7 +766,7 @@ export class SqueezeView {
         if (this.mode !== 'gather' || !this.visible) return;
         this.mode = 'last';
         this.layoutLast();
-        this.runPending();
+        this.entered();
       },
     });
   }
@@ -828,27 +843,50 @@ export class SqueezeView {
   }
 
   private setHint(text: string, kind: HintKind): void {
-    this.hint.setText(text);
-    const hintFor = `${kind} ${text.split('\n').length}`;
-    const measure = (size: number): { width: number; height: number } => {
-      if (size !== this.hintSize) {
-        this.hintSize = size;
-        this.hint.setFontSize(size);
-        this.hint.setLineSpacing(size * HINT_LINE - this.hint.style.getTextMetrics().fontSize);
-      }
-      return this.hint;
+    if (kind !== this.hintKind) {
+      this.hintKind = kind;
+      this.fitHint(text, kind);
+    }
+    const { hint } = this;
+    hint.setText(text);
+    hint.setPosition(hintX(kind, hint.width), this.hintTop + hint.height / 2);
+  }
+
+  /** 決定這種咪法的字級和高度：會出現的每一句都要放得下。 */
+  private fitHint(text: string, kind: HintKind): void {
+    const { hint } = this;
+    const full = HINT_SIZE[kind];
+    const setSize = (size: number): void => {
+      hint.setFontSize(size);
+      hint.setLineSpacing(size * HINT_LINE - hint.style.getTextMetrics().fontSize);
     };
-    const same = hintFor === this.hintFor;
-    const { x, y } = fitHint(kind, same ? () => measure(this.hintSize) : measure);
-    this.hintFor = hintFor;
-    this.hint.setPosition(x, same ? this.hint.y : y);
+    setSize(full);
+    const lines = kind === 'side' ? SIDE_HINTS : (kind === 'corner' ? [text] : SLIDE_HINTS).map((each) => ({ text: each, from: 0 }));
+    const measured = lines.map((line) => {
+      hint.setText(line.text);
+      return { width: hint.width, height: hint.height, shift: line.from * SIDE_CARD.length };
+    });
+    const scaled = (length: number, pad: number, size: number): number => ((length - pad * 2) * size) / full + pad * 2;
+    const { size, top } = fitHint(kind, (each) => measured.map(({ width, height, shift }) => ({
+      width: scaled(width, HINT_PAD.x, each),
+      height: scaled(height, HINT_PAD.y, each),
+      shift,
+    })));
+    setSize(size);
+    this.hintTop = top;
+  }
+
+  /** 剛進入這種咪法、可以開始拉了：箭頭滑一次。進場時先做了的手勢接著做。 */
+  private entered(): void {
+    const { hint, hintKind, hintTop: top } = this;
+    if (hintKind) {
+      this.arrow.start(hintKind, guideArea(hintKind, { x: hint.x, top, height: hint.height }), performance.now(), reducedMotion());
+    }
+    this.runPending();
   }
 
   private hintText(): string {
-    if (this.thirdSeen) {
-      return `點兩下開牌\n${FAST_OPEN}`;
-    }
-    return `${this.state.catchTriggered ? '繼續往右滑，看第三張' : '往右滑開'}\n${HINT_CHANGE}\n${FAST_OPEN}`;
+    return SLIDE_HINTS[this.thirdSeen ? 2 : this.state.catchTriggered ? 1 : 0];
   }
 
   private pulseCatch(): void {
@@ -867,6 +905,7 @@ export class SqueezeView {
     if (this.finishing || this.lifting || !this.visible) {
       return;
     }
+    this.arrow.stop();
     this.finishing = true;
     this.dragging = false;
     this.pending = null;
