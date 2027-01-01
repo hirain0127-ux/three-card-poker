@@ -1,0 +1,389 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Card } from '../src/rules/cards';
+
+vi.mock('phaser', () => ({ default: { Math: { DegToRad: (degrees: number) => (degrees * Math.PI) / 180 } } }));
+vi.mock('../src/ui/cards', () => ({
+  CARD_ASPECT: 2.5 / 3.5,
+  CARD_DISPLAY_WIDTH: 218,
+  ensureLargeBackTexture: (_scene: unknown, back: string) => `back-${back}`,
+  ensureLargeCardTexture: (_scene: unknown, card: Card) => `large-${card.rank}${card.suit}`,
+}));
+vi.mock('../src/ui/hiDpi', () => ({ RENDER_SCALE: 1 }));
+vi.mock('../src/ui/widgets', () => ({
+  addButton: (scene: FakeScene, _x: number, _y: number, _w: number, _h: number, _t: string, press: () => void) => {
+    scene.openAll = press;
+    return { container: scene.make('button') };
+  },
+  addLabel: (scene: FakeScene) => scene.make('label'),
+}));
+
+const { SqueezeView } = await import('../src/ui/squeezeView');
+const { SIDE_CARD } = await import('../src/ui/sideLayout');
+
+type Handler = (pointer: unknown) => void;
+type Tween = { targets: { progress: number }; onUpdate?: () => void; onComplete?: () => void };
+
+class FakeObject {
+  x = 0;
+  y = 0;
+  alpha = 1;
+  visible = true;
+  scaleX = 1;
+  scaleY = 1;
+  rotation = 0;
+  width = 100;
+  text = '';
+  handlers = new Map<string, Handler>();
+  constructor(readonly kind: string, public texture = '', readonly children: FakeObject[] = []) {}
+  setPosition(x: number, y: number) { this.x = x; this.y = y; return this; }
+  setAlpha(alpha: number) { this.alpha = alpha; return this; }
+  setVisible(visible: boolean) { this.visible = visible; return this; }
+  setTexture(texture: string) { this.texture = texture; return this; }
+  setRotation(rotation: number) { this.rotation = rotation; return this; }
+  setScale(x: number, y = x) { this.scaleX = x; this.scaleY = y; return this; }
+  setText(text: string) { this.text = text; return this; }
+  on(event: string, handler: Handler) { this.handlers.set(event, handler); return this; }
+  setInteractive() { return this; }
+  setDisplaySize() { return this; }
+  setOrigin() { return this; }
+  setDepth() { return this; }
+  setBackgroundColor() { return this; }
+  setPadding() { return this; }
+}
+
+class FakeScene {
+  made: FakeObject[] = [];
+  moves = new Map<string, Handler>();
+  tweened: Tween[] = [];
+  openAll = () => undefined as void;
+  make(kind: string, texture = '', children: FakeObject[] = []) {
+    const object = new FakeObject(kind, texture, children);
+    this.made.push(object);
+    return object;
+  }
+  textures = { exists: () => true };
+  tweens = { add: (tween: Tween) => this.tweened.push(tween), killTweensOf: () => undefined };
+  input = { on: (event: string, handler: Handler, context: unknown) => this.moves.set(event, handler.bind(context)) };
+  add = {
+    image: (_x: number, _y: number, texture: string) => this.make('image', texture),
+    rectangle: () => this.make('rectangle'),
+    container: (x: number, y: number, children: FakeObject[]) => this.make('container', '', children).setPosition(x, y),
+  };
+  /** 把排隊中的動畫全部播完，包括播完才接著排的。 */
+  play() {
+    for (let tween = this.tweened.shift(); tween; tween = this.tweened.shift()) {
+      tween.targets.progress = 1;
+      tween.onUpdate?.();
+      tween.onComplete?.();
+    }
+  }
+}
+
+let now = 0;
+beforeEach(() => {
+  now = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+});
+afterEach(() => vi.restoreAllMocks());
+
+function setup(second: Card = { rank: 9, suit: 'c' }, lifted = true) {
+  const scene = new FakeScene();
+  const onDone = vi.fn();
+  const view = new SqueezeView(scene as never, { table: { x: 0, y: 0 }, tableGap: 10, onDone });
+  view.open([{ rank: 13, suit: 'h' }, second, { rank: 8, suit: 's' }], 'red');
+  if (lifted) scene.play();
+  const layer = scene.made.find(({ children }) => children.filter(({ texture }) => texture === 'squeeze-card-shadow').length >= 3)!;
+  const card = (texture: string) => layer.children.find((child) => child.texture === texture)!;
+  const dim = scene.made.find(({ handlers }) => handlers.has('pointerdown'))!;
+  let at = { x: 0, y: 0 };
+  const pointer = () => ({ ...at, event: { timeStamp: now } });
+  const press = (x = 0, y = 0) => { at = { x, y }; dim.handlers.get('pointerdown')!(pointer()); };
+  const move = (dx: number, dy = 0, ms = 16) => {
+    at = { x: at.x + dx, y: at.y + dy };
+    now += ms;
+    view.update();
+    scene.moves.get('pointermove')!(pointer());
+  };
+  const release = () => scene.moves.get('pointerup')!(pointer());
+  /** 在同一個地方快速點兩下。 */
+  const doubleTap = () => {
+    for (let i = 0; i < 2; i += 1) {
+      now += 100;
+      press(300, 700);
+      now += 40;
+      release();
+    }
+  };
+  const next = () => {
+    doubleTap();
+    scene.play();
+  };
+  /** 橫拉到看見第二張。 */
+  const seeSecond = () => {
+    press();
+    for (let i = 0; i < 20; i += 1) move(2);
+    release();
+  };
+  const enterLast = () => {
+    seeSecond();
+    next();
+    next();
+  };
+  const swipe = (dx: number, dy: number) => {
+    now += 1000;
+    press(360, 600);
+    for (let i = 0; i < 5; i += 1) move(dx / 5, dy / 5, 10);
+    release();
+    scene.play();
+  };
+  /** 邊咪的兩隻手直接放在最外層。 */
+  const hands = () => scene.made.find(({ children }) => children.includes(layer))!.children
+    .filter(({ texture, visible, alpha }) => /^(last-hand|glove-theme-(portrait|landscape))/.test(texture) && visible && alpha > 0);
+  return { scene, view, onDone, layer, press, move, release, enterLast, seeSecond, doubleTap, next, swipe, hands,
+    hint: () => scene.made.find(({ kind }) => kind === 'label')!.text,
+    get third() { return card('large-8s'); }, get second() { return card('large-9c'); }, get first() { return card('large-13h'); } };
+}
+
+describe('squeezing the last card from the side', () => {
+  it('lays the cards sideways in one stack that covers the third card', () => {
+    const { enterLast, layer, first, second, third } = setup();
+    enterLast();
+    expect(layer.rotation).toBeCloseTo(-Math.PI / 2, 6);
+    for (const card of [first, second, third]) expect([card.x, card.y]).toEqual([0, 0]);
+  });
+
+  it('pulls only the third card, to the right, as far as the finger goes', () => {
+    const { enterLast, layer, press, move, first, second, third } = setup();
+    enterLast();
+    now += 1000;
+    const at = layer.x;
+    press();
+    move(50);
+    // 牌轉了 90 度，本地 y 就是畫面的右
+    expect(third.y * layer.scaleX).toBeCloseTo(50, 6);
+    expect([first.y, second.y, layer.x]).toEqual([0, 0, at]);
+  });
+
+  it('keeps the card where it is on release and lets it be pushed back', () => {
+    const { enterLast, press, move, release, third } = setup();
+    enterLast();
+    press();
+    move(60);
+    move(0, 0, 500);
+    release();
+    const held = third.y;
+    expect(held).toBeGreaterThan(0);
+    press();
+    move(-20);
+    expect(third.y).toBeLessThan(held);
+  });
+
+  it('opens the card after a slow pull and puts the three cards back once', () => {
+    const { enterLast, scene, press, move, onDone, view } = setup();
+    enterLast();
+    press();
+    for (let i = 0; i < 400 && scene.tweened.length === 0; i += 1) move(3);
+    expect(onDone).not.toHaveBeenCalled();
+    scene.play();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(view.visible).toBe(false);
+  });
+
+  it('opens at once on a fast swipe to the right', () => {
+    const { enterLast, scene, press, move, release, onDone } = setup();
+    enterLast();
+    press();
+    for (let i = 0; i < 4; i += 1) move(40, 0, 10);
+    release();
+    scene.play();
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not take a short slow stroke for a fast swipe', () => {
+    const { enterLast, scene, press, move, release, onDone } = setup();
+    enterLast();
+    press();
+    for (let i = 0; i < 25; i += 1) move(4, 0, 32);
+    release();
+    scene.play();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('can still be opened with the button, also while the card is being shown', () => {
+    const { enterLast, scene, press, move, onDone } = setup();
+    enterLast();
+    press();
+    for (let i = 0; i < 400 && scene.tweened.length === 0; i += 1) move(3);
+    scene.openAll();
+    scene.play();
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts the next hand covered again, in the usual slide', () => {
+    const { enterLast, scene, press, move, view, layer, hands } = setup();
+    enterLast();
+    press();
+    move(60);
+    scene.openAll();
+    scene.play();
+    view.open([{ rank: 2, suit: 'h' }, { rank: 3, suit: 'c' }, { rank: 4, suit: 's' }], 'red');
+    scene.play();
+    expect(layer.rotation).toBeCloseTo(0, 6);
+    expect(layer.children.every(({ y }) => Math.abs(y) < 5)).toBe(true);
+    expect(hands()).toEqual([]);
+  });
+
+  it('keeps the left hand still and moves the right hand with the card', () => {
+    const { enterLast, press, move, hands } = setup();
+    enterLast();
+    const before = hands().map(({ x }) => x);
+    expect(before).toHaveLength(2);
+    press();
+    move(50);
+    const moved = hands().map(({ x }, index) => x - before[index]!);
+    expect(moved.sort((a, b) => a - b)).toEqual([0, expect.closeTo(50, 6)]);
+    expect(SIDE_CARD.length).toBeGreaterThan(50);
+  });
+});
+
+describe('changing the way the last card is squeezed', () => {
+  const LANDSCAPE = (73 * Math.PI) / 180;
+  const SIDE = -Math.PI / 2;
+
+  it('goes slide, landscape, side, open, one double tap at a time', () => {
+    const { seeSecond, next, layer, onDone } = setup();
+    seeSecond();
+    next();
+    expect(layer.rotation).toBeCloseTo(LANDSCAPE, 6);
+    next();
+    expect(layer.rotation).toBeCloseTo(SIDE, 6);
+    expect(onDone).not.toHaveBeenCalled();
+    next();
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the second card first when it has not been seen yet', () => {
+    const { doubleTap, scene, layer, first, second } = setup();
+    doubleTap();
+    const spread = scene.tweened.shift()!;
+    spread.targets.progress = 1;
+    spread.onUpdate!();
+    expect(first.x - second.x).toBeGreaterThan(200);
+    spread.onComplete!();
+    scene.play();
+    expect(layer.rotation).toBeCloseTo(LANDSCAPE, 6);
+    expect([first.x, first.y]).toEqual([0, 0]);
+  });
+
+  it('opens at once when the corner of the third card has already been seen', () => {
+    const { press, move, release, next, onDone } = setup();
+    press();
+    for (let i = 0; i < 200; i += 1) move(2);
+    release();
+    now += 1000;
+    next();
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('remembers taps made while the cards are still moving', () => {
+    const { doubleTap, scene, layer } = setup(undefined, false);
+    doubleTap();
+    scene.play();
+    expect(layer.rotation).toBeCloseTo(LANDSCAPE, 6);
+    doubleTap();
+    now += 1000;
+    doubleTap();
+    scene.play();
+    expect(layer.visible).toBe(true);
+  });
+
+  it('does not take one tap, or two drags, for a double tap', () => {
+    const { press, release, move, scene, layer } = setup();
+    press();
+    now += 40;
+    release();
+    now += 1000;
+    for (let i = 0; i < 2; i += 1) {
+      press();
+      for (let j = 0; j < 15; j += 1) move(0, 3);
+      release();
+    }
+    scene.play();
+    expect(layer.rotation).toBeCloseTo(0, 6);
+  });
+
+  it('no longer turns upright on a pull to the left, nor changes on a pull down', () => {
+    const { seeSecond, next, press, move, release, scene, layer } = setup();
+    seeSecond();
+    now += 1000;
+    press();
+    for (let i = 0; i < 40; i += 1) move(0, 5);
+    release();
+    scene.play();
+    expect(layer.rotation).toBeCloseTo(0, 6);
+    now += 1000;
+    next();
+    now += 1000;
+    press(500);
+    for (let i = 0; i < 40; i += 1) move(-5);
+    release();
+    scene.play();
+    expect(layer.rotation).toBeCloseTo(LANDSCAPE, 6);
+  });
+
+  it.each([['right', 200, 0], ['left', -200, 0], ['down', 0, 200]])('opens on a fast swipe %s in every way', (_name, dx, dy) => {
+    for (const taps of [0, 1, 2]) {
+      const { seeSecond, next, swipe, onDone } = setup();
+      seeSecond();
+      for (let i = 0; i < taps; i += 1) next();
+      swipe(dx, dy);
+      expect(onDone, `after ${taps} changes`).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('covers the third card again after each change', () => {
+    const { seeSecond, next, press, move, release, third, first, second } = setup();
+    seeSecond();
+    next();
+    now += 1000;
+    press();
+    for (let i = 0; i < 20; i += 1) move(0, 5);
+    release();
+    expect(first.x).toBeGreaterThan(0);
+    now += 1000;
+    next();
+    expect([first, second, third].map(({ x, y }) => [x, y])).toEqual([[0, 0], [0, 0], [0, 0]]);
+  });
+
+  it('covers the third card before the hands let go of its corner', () => {
+    const { seeSecond, next, press, move, release, doubleTap, scene, layer, first } = setup();
+    seeSecond();
+    next();
+    now += 1000;
+    press();
+    for (let i = 0; i < 20; i += 1) move(0, 5);
+    release();
+    now += 1000;
+    doubleTap();
+    for (let tween = scene.tweened.shift(); tween; tween = scene.tweened.shift()) {
+      for (const progress of [0.2, 0.5, 0.8, 1]) {
+        tween.targets.progress = progress;
+        tween.onUpdate?.();
+        if (Math.abs(layer.rotation - LANDSCAPE) > 0.001) expect([first.x, first.y]).toEqual([0, 0]);
+      }
+      tween.onComplete?.();
+    }
+    expect(layer.rotation).toBeCloseTo(SIDE, 6);
+  });
+
+  it('tells the player about the double tap in every way', () => {
+    const { seeSecond, next, hint } = setup();
+    expect(hint()).toContain('往右滑開');
+    seeSecond();
+    expect(hint()).toContain('點兩下換咪牌方式');
+    next();
+    expect(hint()).toContain('點兩下換咪牌方式');
+    next();
+    expect(hint()).toContain('點兩下開牌');
+  });
+});

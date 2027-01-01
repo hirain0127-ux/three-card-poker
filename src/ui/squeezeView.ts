@@ -22,11 +22,14 @@ import {
   type SqueezeState,
 } from '../game/squeeze';
 import type { CardBackColor } from '../game/cardBack';
+import { FastSwipe } from '../game/fastSwipe';
 import type { Card } from '../rules/cards';
 import { CARD_ASPECT, CARD_DISPLAY_WIDTH, ensureLargeBackTexture, ensureLargeCardTexture } from './cards';
 import { HAND_SPRITES, type HandName } from './hands';
 import { eventTime } from './eventTime';
 import { RENDER_SCALE } from './hiDpi';
+import { SideLast } from './sideLast';
+import { TableGestures } from './tableGestures';
 import { addButton, addLabel } from './widgets';
 import { hbCartoonHand, hbGloveAlignment, hbSqueezeHandsMode } from '../../casino-integration/pokerOriginal/hbStorage';
 import { gloveOverlayBox, hasGloveTheme, splitGloveThemeTexture } from '../../casino-integration/gloveThemes';
@@ -45,11 +48,7 @@ import {
   slideTravel,
   type HandLayer,
 } from '../../casino-integration/pokerOriginal/uth/ui/squeezeLayout';
-import {
-  detectSqueezeGesture,
-  isSqueezeComplete,
-  type SqueezeOrientation,
-} from '../../casino-integration/pokerOriginal/uth/rules/squeeze';
+import { detectSqueezeGesture, isSqueezeComplete } from '../../casino-integration/pokerOriginal/uth/rules/squeeze';
 
 const CARD_WIDTH = 472;
 const CARD_HEIGHT = CARD_WIDTH / CARD_ASPECT;
@@ -58,39 +57,39 @@ const VIDEO_TOP = 130 + DESIGN_OFFSET_Y;
 const CARD_CENTER = { x: 353, y: 455 + VIDEO_TOP };
 
 /**
- * 德州式瞇最後一張（Hirain, 2027-01-01）：橫拉開到第二張之後，
- * 往下滑就切換——三張收攏成一疊（完全沒開的概念）並轉橫，
- * 上面兩張往下推，只瞇還沒看的第三張。瞇法跟德州撲克一模
- * 一樣、兩種模組都有：預設橫瞇（牌轉橫、往下拉先看邊上
- * 花色，拉到八成揭曉），往左拉轉直瞇（往下拉看數字，六成
- * 揭曉），直瞇時往右拉轉回橫瞇。手勢沒變，變的是瞇的方式
- * ——之前做成只有直式推數字是錯的。
+ * 最後一張的咪法（決策者 2027-01-01）：每局從往右咪開始，咪牌時在畫面任何地方點兩下就換下一種：
+ * 往右咪（橫拉）→ 橫式往下咪 → 邊咪（sideLast.ts）→ 直接開牌。換的時候三張重新疊好、蓋住第三張。
+ * 橫式往下咪跟德州撲克一樣：上面兩張往下推，先看邊上花色，八成揭曉。沒有直式。
+ * 任何時候快速往右、左、下滑都直接開牌。
  */
-const SWITCH_DOWN_PX = 90;
+const LAST = 'landscape';
 const GATHER_MS = 420;
-const ROTATE_MS = 300;
+/** 還沒看到第二張就換咪法時，先把第一張拉開這麼多（牌寬比例），停一下給玩家看第二張。 */
+const SECOND_SPREAD = 0.6;
+const SECOND_OPEN_MS = 260;
+const SECOND_LOOK_MS = 500;
 const COVER_MS = 140;
+
+/** 提示字在 390 寬的手機上約 24px。 */
+const HINT_SIZE = 44;
+const HINT_CHANGE = '點兩下換咪牌方式';
+const LAST_HINT = `往下拉，先看邊上花色\n${HINT_CHANGE}`;
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** 瞇最後一張時牌心的位置、轉角與縮放，就是德州的姿勢
  *  （舞台同寬 720，高度差用 DESIGN_OFFSET_Y 置中）。 */
-function lastPose(orientation: SqueezeOrientation): {
-  x: number;
-  y: number;
-  rotation: number;
-  scale: number;
-} {
-  const pose = SQUEEZE_POSES[orientation];
+function lastPose(): { x: number; y: number; rotation: number; scale: number } {
+  const pose = SQUEEZE_POSES[LAST];
   return {
     x: pose.stage.x,
     y: pose.stage.y + DESIGN_OFFSET_Y,
     rotation: Phaser.Math.DegToRad(pose.cardAngle),
-    scale: cardSize(orientation).w / CARD_WIDTH,
+    scale: cardSize(LAST).w / CARD_WIDTH,
   };
 }
 
-/** 一組德州手層（直瞇或橫瞇）：影子、牌後、牌前三組容器，
+/** 德州橫瞇的手層：影子、牌後、牌前三組容器，
  *  位置相對牌心；左手帶著上面兩張牌往下走，右手固定壓住
  *  第三張的角落，跟德州桌上一模一樣。主題手套是 Hirain 的
  *  原始去背圖分左右層疊上去，手層就藏起來。 */
@@ -154,7 +153,16 @@ export class SqueezeView {
   private readonly handBase = new Map<HandName, { x: number; y: number }>();
   private readonly hint: Phaser.GameObjects.Text;
   private readonly openAll: Phaser.GameObjects.Container;
+  /** 橫拉時原本的快速往右滑。 */
   private readonly fling = new FlingTracker();
+  /** 任何咪法都算的快速滑。 */
+  private readonly swipe = new FastSwipe();
+  private readonly taps = new TableGestures<'next'>();
+  private readonly side: SideLast;
+  /** 牌還在動的時候做的手勢，動完再做。 */
+  private pending: 'next' | 'open' | null = null;
+  /** 第三張的角標露出來過，之後推回去也當作已經開了。 */
+  private thirdSeen = false;
   private config = CONFIG;
   private state: SqueezeState = createSqueezeState();
   private dragging = false;
@@ -163,15 +171,12 @@ export class SqueezeView {
   private back: CardBackColor = 'red';
   private finishing = false;
   private lastX = 0;
-  /** slide：橫拉三張；gather：收攏轉橫中；last：德州式瞇最後一張。 */
-  private mode: 'slide' | 'gather' | 'last' = 'slide';
+  /** slide：橫拉三張；gather：收攏轉橫中；last：橫式往下咪最後一張；side：邊咪最後一張。 */
+  private mode: 'slide' | 'gather' | 'last' | 'side' = 'slide';
   private lastProgress = 0;
-  /** 瞇最後一張的模組：預設橫瞇，往左拉轉直瞇、往右拉轉回來。 */
-  private lastOrientation: SqueezeOrientation = 'landscape';
-  private lastHands: Record<SqueezeOrientation, LastHandSet>;
-  private rotating = false;
-  /** 這一次拖曳在瞇最後一張裡判定成什麼，跟德州一樣判定一次。 */
-  private lastGesture: 'none' | 'slide' | 'rotate' = 'none';
+  private lastHands: LastHandSet;
+  /** 這一次拖曳是不是已經判定成往下拉。 */
+  private lastSliding = false;
   /** 橫拉的手層要不要露（不要手／主題手套時藏起來）。 */
   private showSlideHands = true;
   private dragStart = { x: 0, y: 0 };
@@ -226,29 +231,31 @@ export class SqueezeView {
       this.themeLeft = layer(layers?.left ?? 'glove-theme-slide');
       this.themeRight = layers ? layer(layers.right) : undefined;
     }
-    this.lastHands = {
-      portrait: this.makeLastHands('portrait'),
-      landscape: this.makeLastHands('landscape'),
-    };
-    this.hint = addLabel(scene, GAME_WIDTH / 2, 112 + DESIGN_OFFSET_Y, '', 26, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
+    this.lastHands = this.makeLastHands();
+    this.hint = addLabel(scene, GAME_WIDTH / 2, 112 + DESIGN_OFFSET_Y, '', HINT_SIZE, '#f4e4b3').setBackgroundColor('#1c0d0f').setPadding(26, 10, 26, 10);
     // 上限跟牌桌下排一起預留系統導覽安全距離（2026-12-31 上移
     // 88 單位）：短舞台上全部打開鍵不再貼底被導覽列壓住；長舞台
     // 本來就停在設計位置，不受影響。
     this.openAll = addButton(scene, 530, Math.min(1214 + DESIGN_OFFSET_Y, GAME_HEIGHT - 134), 220, 64, '全部打開', () => this.finish(), 'close').container;
+    this.side = new SideLast(
+      scene,
+      { layer: this.cardLayer, images: this.cardImages, shadows: this.shadows },
+      (text) => this.hint.setText(text),
+      () => this.runPending(),
+      () => this.finish(),
+    );
     this.root = scene.add
       .container(0, 0, [
         this.dim,
-        this.lastHands.portrait.shadow,
-        this.lastHands.landscape.shadow,
+        this.lastHands.shadow,
         ...behind,
-        this.lastHands.portrait.back,
-        this.lastHands.landscape.back,
+        this.lastHands.back,
         this.cardLayer,
         ...front,
-        this.lastHands.portrait.front,
-        this.lastHands.landscape.front,
+        this.lastHands.front,
         ...(this.themeLeft ? [this.themeLeft] : []),
         ...(this.themeRight ? [this.themeRight] : []),
+        ...this.side.objects,
         this.hint,
         this.openAll,
       ])
@@ -257,11 +264,13 @@ export class SqueezeView {
 
     this.dim.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       this.dragging = true;
-      this.lastGesture = 'none';
+      this.lastSliding = false;
       this.lastX = pointer.x / RENDER_SCALE;
       this.lastY = pointer.y / RENDER_SCALE;
       this.dragStart = { x: this.lastX, y: this.lastY };
       this.fling.start(this.lastX, eventTime(pointer));
+      this.swipe.start(this.lastX, this.lastY, eventTime(pointer));
+      this.taps.down(pointer.id, this.lastX, this.lastY, eventTime(pointer), { doubleTap: 'next' });
     });
     scene.input.on('pointermove', this.onMove, this);
     scene.input.on('pointerup', this.onRelease, this);
@@ -270,12 +279,12 @@ export class SqueezeView {
 
   /** 組一組德州手層，作法跟德州桌的 SqueezeView 一樣：
    *  手層位置相對牌心，主題手套用原始去背圖分左右層。 */
-  private makeLastHands(orientation: SqueezeOrientation): LastHandSet {
+  private makeLastHands(): LastHandSet {
     const scene = this.scene;
     const make = (layer: HandLayer | 'shadow-left' | 'shadow-right') => {
-      const key = `last-hand-${orientation}-${layer}`;
+      const key = `last-hand-${LAST}-${layer}`;
       if (!scene.textures.exists(key)) return undefined;
-      const box = handPlacement(orientation, layer);
+      const box = handPlacement(LAST, layer);
       return scene.add.image(box.x, box.y, key).setOrigin(0).setDisplaySize(box.w, box.h);
     };
     const images: LastHandSet['images'] = {
@@ -289,7 +298,7 @@ export class SqueezeView {
       right: make('shadow-right'),
     };
     const character = hbCartoonHand() ?? 'doraemon';
-    const themeKey = `glove-theme-${orientation}`;
+    const themeKey = `glove-theme-${LAST}`;
     let overlayLeft: Phaser.GameObjects.Image | undefined;
     let overlayRight: Phaser.GameObjects.Image | undefined;
     if (
@@ -297,8 +306,8 @@ export class SqueezeView {
       hasGloveTheme(character) &&
       scene.textures.exists(themeKey)
     ) {
-      const box = gloveOverlayBox(orientation, hbGloveAlignment(orientation));
-      const layers = splitGloveThemeTexture(scene, themeKey, orientation);
+      const box = gloveOverlayBox(LAST, hbGloveAlignment(LAST));
+      const layers = splitGloveThemeTexture(scene, themeKey, LAST);
       const layer = (key: string) =>
         scene.add.image(box.x, box.y, key).setOrigin(0).setDisplaySize(box.w, box.h);
       overlayRight = layer(layers?.right ?? themeKey);
@@ -343,27 +352,26 @@ export class SqueezeView {
    *  位移（ox, oy）走，右手固定——跟德州桌一模一樣。手套
    *  疊圖每次重讀共用校正值，慢連線晚到的校正也套得上。 */
   private layoutLastHands(
-    orientation: SqueezeOrientation,
     alpha: number,
     cx: number,
     cy: number,
     ox: number,
     oy: number,
   ): void {
-    const set = this.lastHands[orientation];
+    const set = this.lastHands;
     const shown = alpha > 0 && hbSqueezeHandsMode() !== 'none';
     for (const group of [set.shadow, set.back, set.front]) {
       group.setPosition(cx, cy).setAlpha(alpha).setVisible(shown);
     }
     if (!shown) return;
     for (const layer of ['left-back', 'left-front'] as const) {
-      const box = handPlacement(orientation, layer);
+      const box = handPlacement(LAST, layer);
       set.images[layer]?.setPosition(box.x + ox, box.y + oy);
     }
-    const leftShadow = handPlacement(orientation, 'shadow-left');
+    const leftShadow = handPlacement(LAST, 'shadow-left');
     set.shadows.left?.setPosition(leftShadow.x + ox, leftShadow.y + oy);
     if (set.overlayLeft || set.overlayRight) {
-      const box = gloveOverlayBox(orientation, hbGloveAlignment(orientation));
+      const box = gloveOverlayBox(LAST, hbGloveAlignment(LAST));
       set.overlayRight?.setPosition(box.x, box.y).setDisplaySize(box.w, box.h);
       set.overlayLeft?.setPosition(box.x + ox, box.y + oy).setDisplaySize(box.w, box.h);
     }
@@ -382,13 +390,14 @@ export class SqueezeView {
     this.state = createSqueezeState();
     this.mode = 'slide';
     this.lastProgress = 0;
-    this.lastOrientation = 'landscape';
-    this.rotating = false;
-    this.lastGesture = 'none';
+    this.lastSliding = false;
+    this.pending = null;
+    this.thirdSeen = false;
+    this.taps.reset();
     this.dragging = false;
     this.finishing = false;
-    this.layoutLastHands('portrait', 0, 0, 0, 0, 0);
-    this.layoutLastHands('landscape', 0, 0, 0, 0, 0);
+    this.side.hide();
+    this.layoutLastHands(0, 0, 0, 0, 0);
     this.cards = cards;
     this.back = back;
     this.cardLayer.setAlpha(1);
@@ -493,6 +502,7 @@ export class SqueezeView {
     this.hint.setVisible(true);
     this.openAll.setVisible(true);
     this.layout();
+    this.runPending();
   }
 
   hide(): void {
@@ -500,9 +510,10 @@ export class SqueezeView {
     this.lifting = false;
     this.dragging = false;
     this.finishing = false;
-    this.rotating = false;
-    this.layoutLastHands('portrait', 0, 0, 0, 0, 0);
-    this.layoutLastHands('landscape', 0, 0, 0, 0, 0);
+    this.pending = null;
+    this.taps.reset();
+    this.side.hide();
+    this.layoutLastHands(0, 0, 0, 0, 0);
     // 不再引用大圖，外面才能安全釋放貼圖
     this.cardImages.forEach((image) => image.setTexture(SHADOW_KEY));
   }
@@ -510,6 +521,9 @@ export class SqueezeView {
   update(): void {
     if (this.visible && !this.lifting && !this.finishing && this.mode === 'slide') {
       this.state = tickSqueeze(this.state, performance.now(), this.config);
+    }
+    if (this.visible && !this.finishing && this.mode === 'side') {
+      this.side.tick(performance.now());
     }
   }
 
@@ -520,6 +534,8 @@ export class SqueezeView {
     const now = performance.now();
     const x = pointer.x / RENDER_SCALE;
     const y = pointer.y / RENDER_SCALE;
+    this.taps.move(pointer.id, x, y);
+    this.swipe.move(x, y, eventTime(pointer));
     if (this.lifting) {
       this.lastX = x;
       this.lastY = y;
@@ -532,60 +548,37 @@ export class SqueezeView {
       return;
     }
     if (this.mode === 'last') {
-      // 德州式瞇最後一張，判定跟德州桌一樣：往下拉是瞇牌
-      // （橫瞇先看邊上花色、直瞇看數字），橫瞇往左拉轉直瞇、
-      // 直瞇往右拉轉回橫瞇，一次拖曳只判定一次。
       const dx = x - this.lastX;
       const dy = y - this.lastY;
       this.lastX = x;
       this.lastY = y;
-      if (this.rotating) {
-        return;
-      }
-      if (this.lastGesture === 'none') {
-        const gesture = detectSqueezeGesture(
-          x - this.dragStart.x,
-          y - this.dragStart.y,
-          this.lastOrientation,
-        );
-        if (gesture === 'rotate') {
-          this.lastGesture = 'rotate';
-          this.startRotateLast();
-          return;
-        }
-        if (gesture !== 'slide') {
-          return;
-        }
-        this.lastGesture = 'slide';
-      }
-      if (this.lastGesture !== 'slide') {
+      // 只認往下拉；往左、往右都不做事
+      this.lastSliding ||=
+        detectSqueezeGesture(x - this.dragStart.x, y - this.dragStart.y, LAST) === 'slide';
+      if (!this.lastSliding) {
         return;
       }
       this.lastProgress = Math.max(
         0,
-        Math.min(1, this.lastProgress + dragToProgress(this.lastOrientation, dx, dy)),
+        Math.min(1, this.lastProgress + dragToProgress(LAST, dx, dy)),
       );
       this.layoutLast();
-      if (isSqueezeComplete(this.lastOrientation, this.lastProgress)) {
+      if (isSqueezeComplete(LAST, this.lastProgress)) {
         this.finish();
       }
       return;
     }
-    // 開到第二張之後往下滑：切換成德州式瞇最後一張。
-    const cumDx = x - this.dragStart.x;
-    const cumDy = y - this.dragStart.y;
-    if (
-      this.state.catchTriggered &&
-      cumDy >= SWITCH_DOWN_PX &&
-      cumDy > Math.abs(cumDx) * 1.5
-    ) {
+    if (this.mode === 'side') {
+      if (this.side.drag(x - this.lastX, now)) {
+        vibrate();
+      }
       this.lastX = x;
       this.lastY = y;
-      this.startGather();
       return;
     }
     const before = this.state.stage;
     this.state = dragSqueeze(this.state, x - this.lastX, now, this.config);
+    this.thirdSeen ||= isFullyPeeked(this.state, this.config);
     this.fling.move(x, eventTime(pointer));
     this.lastX = x;
     this.lastY = y;
@@ -595,14 +588,121 @@ export class SqueezeView {
     this.layout();
   }
 
-  /** 三張收攏成一疊並轉橫，換成德州橫瞇的手，然後只瞇
+  /** 點兩下：換下一種咪法。牌還在動就先記著。 */
+  private next(): void {
+    if (this.lifting || this.mode === 'gather' || (this.mode === 'side' && this.side.entering)) {
+      this.pending = 'next';
+    } else if (this.mode === 'last') {
+      this.coverThenSide();
+    } else if (this.mode === 'side') {
+      this.side.pullOut();
+    } else if (this.thirdSeen) {
+      this.finish();
+    } else if (this.state.catchTriggered) {
+      this.startGather();
+    } else {
+      this.openSecond();
+    }
+  }
+
+  /** 快速一滑：直接開牌。 */
+  private openNow(): void {
+    if (this.lifting) {
+      this.pending = 'open';
+    } else if (this.mode === 'side' && !this.side.entering) {
+      this.side.pullOut();
+    } else {
+      this.finish();
+    }
+  }
+
+  private runPending(): void {
+    const { pending } = this;
+    this.pending = null;
+    if (pending === 'next') {
+      this.next();
+    } else if (pending === 'open') {
+      this.openNow();
+    }
+  }
+
+  /** 還沒看到第二張就要換咪法：第一張往右拉開，給玩家看一下第二張，再收攏。 */
+  private openSecond(): void {
+    this.mode = 'gather';
+    this.dragging = false;
+    const from = this.state.card1X;
+    const anim = { progress: 0 };
+    this.scene.tweens.add({
+      targets: anim,
+      progress: 1,
+      duration: SECOND_OPEN_MS,
+      ease: 'Cubic.easeOut',
+      onUpdate: () => {
+        if (this.mode !== 'gather') return;
+        this.state = { ...this.state, card1X: lerp(from, CARD_WIDTH * SECOND_SPREAD, anim.progress) };
+        this.layout();
+      },
+      onComplete: () => {
+        if (this.mode !== 'gather' || !this.visible) return;
+        this.scene.tweens.add({
+          targets: { progress: 0 },
+          progress: 1,
+          duration: SECOND_LOOK_MS,
+          onComplete: () => {
+            if (this.mode === 'gather' && this.visible) this.startGather();
+          },
+        });
+      },
+    });
+  }
+
+  /** 橫咪換邊咪：先把上面兩張推回去蓋好第三張，手才放開，角標不會閃出來。 */
+  private coverThenSide(): void {
+    const from = this.lastProgress;
+    if (from <= 0) {
+      this.startSide();
+      return;
+    }
+    this.mode = 'gather';
+    this.dragging = false;
+    const anim = { progress: 0 };
+    this.scene.tweens.add({
+      targets: anim,
+      progress: 1,
+      duration: COVER_MS,
+      ease: 'Cubic.easeOut',
+      onUpdate: () => {
+        if (this.mode !== 'gather') return;
+        this.lastProgress = from * (1 - anim.progress);
+        this.layoutLast();
+      },
+      onComplete: () => {
+        if (this.mode !== 'gather' || !this.visible) return;
+        this.lastProgress = 0;
+        this.layoutLast();
+        this.startSide();
+      },
+    });
+  }
+
+  /** 三張收成一疊轉橫，改成邊咪最後一張。 */
+  private startSide(): void {
+    this.mode = 'side';
+    this.dragging = false;
+    this.side.enter(this.cards[2]!, (alpha) =>
+      this.layoutLastHands(alpha, this.cardLayer.x, this.cardLayer.y, 0, 0),
+    );
+  }
+
+  /** 三張收攏成一疊並轉橫，換成德州橫瞇的手，然後只咪
    *  最後一張——完全沒開的概念，上面兩張蓋好第三張。 */
   private startGather(): void {
     this.mode = 'gather';
     this.dragging = false;
-    this.lastOrientation = 'landscape';
     this.lastProgress = 0;
-    const pose = lastPose('landscape');
+    this.scene.tweens.killTweensOf(this.cardLayer);
+    this.hint.setText(LAST_HINT);
+    const pose = lastPose();
     const from = {
       card1X: this.state.card1X,
       card2X: this.state.card2X,
@@ -637,78 +737,13 @@ export class SqueezeView {
           .setScale(lerp(from.scale, pose.scale, t));
         // 換手只發生在中段：橫拉的手先收，德州橫瞇的手再出。
         this.setSlideHandsAlpha(Math.max(0, 1 - t * 2));
-        this.layoutLastHands('landscape', Math.max(0, t * 2 - 1), cx, cy, 0, 0);
+        this.layoutLastHands(Math.max(0, t * 2 - 1), cx, cy, 0, 0);
       },
       onComplete: () => {
         if (this.mode !== 'gather' || !this.visible) return;
         this.mode = 'last';
         this.layoutLast();
-      },
-    });
-  }
-
-  /** 橫瞇↔直瞇轉向，跟德州桌一樣：先把上面兩張推回蓋好
-   *  第三張，手才換邊，轉完進度歸零重新瞇。 */
-  private startRotateLast(): void {
-    if (this.rotating || this.finishing || this.mode !== 'last') {
-      return;
-    }
-    this.rotating = true;
-    this.dragging = false;
-    const fromProgress = this.lastProgress;
-    const turn = () => {
-      const fromOrientation = this.lastOrientation;
-      const toOrientation: SqueezeOrientation =
-        fromOrientation === 'landscape' ? 'portrait' : 'landscape';
-      const from = lastPose(fromOrientation);
-      const to = lastPose(toOrientation);
-      const anim = { progress: 0 };
-      this.scene.tweens.add({
-        targets: anim,
-        progress: 1,
-        duration: ROTATE_MS,
-        ease: 'Cubic.easeInOut',
-        onUpdate: () => {
-          if (!this.rotating || this.mode !== 'last') return;
-          const t = anim.progress;
-          const cx = lerp(from.x, to.x, t);
-          const cy = lerp(from.y, to.y, t);
-          this.cardLayer
-            .setPosition(cx, cy)
-            .setRotation(lerp(from.rotation, to.rotation, t))
-            .setScale(lerp(from.scale, to.scale, t));
-          this.layoutLastHands(fromOrientation, Math.max(0, 1 - t * 2), cx, cy, 0, 0);
-          this.layoutLastHands(toOrientation, Math.max(0, t * 2 - 1), cx, cy, 0, 0);
-        },
-        onComplete: () => {
-          if (!this.rotating || this.mode !== 'last' || !this.visible) return;
-          this.lastOrientation = toOrientation;
-          this.lastProgress = 0;
-          this.rotating = false;
-          this.layoutLast();
-        },
-      });
-    };
-    if (fromProgress <= 0) {
-      turn();
-      return;
-    }
-    const anim = { progress: 0 };
-    this.scene.tweens.add({
-      targets: anim,
-      progress: 1,
-      duration: COVER_MS,
-      ease: 'Cubic.easeOut',
-      onUpdate: () => {
-        if (!this.rotating || this.mode !== 'last') return;
-        this.lastProgress = fromProgress * (1 - anim.progress);
-        this.layoutLast();
-      },
-      onComplete: () => {
-        if (!this.rotating || this.mode !== 'last' || !this.visible) return;
-        this.lastProgress = 0;
-        this.layoutLast();
-        turn();
+        this.runPending();
       },
     });
   }
@@ -717,11 +752,10 @@ export class SqueezeView {
    *  推牌方向往下走。橫瞇時牌轉橫，露出來的是第三張的長邊，
    *  邊上花色先看到，角落數字被右手壓住——跟德州一模一樣。 */
   private layoutLast(): void {
-    const orientation = this.lastOrientation;
-    const pose = lastPose(orientation);
+    const pose = lastPose();
     this.cardLayer.setPosition(pose.x, pose.y).setRotation(pose.rotation).setScale(pose.scale);
-    const axis = slideAxis(orientation);
-    const travel = this.lastProgress * slideTravel(orientation);
+    const axis = slideAxis(LAST);
+    const travel = this.lastProgress * slideTravel(LAST);
     const ox = axis.x * travel;
     const oy = axis.y * travel;
     // 舞台位移換回牌組的本地座標（牌組轉了 pose.rotation、
@@ -737,30 +771,29 @@ export class SqueezeView {
       this.shadows[index]!.setPosition(x, y + 4);
     });
     this.setSlideHandsAlpha(0);
-    const other: SqueezeOrientation = orientation === 'landscape' ? 'portrait' : 'landscape';
-    this.layoutLastHands(other, 0, pose.x, pose.y, 0, 0);
-    this.layoutLastHands(orientation, 1, pose.x, pose.y, ox, oy);
-    this.hint.setText(
-      orientation === 'landscape'
-        ? '往下拉看邊上花色，瞇最後一張　往左拉轉直式'
-        : '往下拉看數字，瞇最後一張　往右拉轉橫式',
-    );
+    this.layoutLastHands(1, pose.x, pose.y, ox, oy);
+    this.hint.setText(LAST_HINT);
   }
 
   private onRelease(pointer: Phaser.Input.Pointer): void {
-    this.lastGesture = 'none';
+    this.lastSliding = false;
     if (!this.dragging) {
       return;
     }
     this.dragging = false;
-    if (
-      this.visible &&
-      !this.lifting &&
-      !this.finishing &&
-      this.mode === 'slide' &&
-      this.fling.isFling(eventTime(pointer))
-    ) {
-      this.finish();
+    if (pointer.wasCanceled) {
+      this.taps.reset();
+      return;
+    }
+    const at = eventTime(pointer);
+    const tapped = this.taps.up(pointer.id, pointer.x / RENDER_SCALE, pointer.y / RENDER_SCALE, at);
+    if (!this.visible || this.finishing) {
+      return;
+    }
+    if (tapped) {
+      this.next();
+    } else if (this.swipe.direction(at) || (this.mode === 'slide' && !this.lifting && this.fling.isFling(at))) {
+      this.openNow();
     }
   }
 
@@ -774,8 +807,7 @@ export class SqueezeView {
     const handX = card1X / Math.cos(CARD_TILT);
     // 往右拉，右手套跟著第一張往右走，左手套固定——跟原版
     // 真手一模一樣 (MOVING_HANDS above; 2027-01-01).
-    this.layoutLastHands('portrait', 0, 0, 0, 0, 0);
-    this.layoutLastHands('landscape', 0, 0, 0, 0, 0);
+    this.layoutLastHands(0, 0, 0, 0, 0);
     this.setSlideHandsAlpha(1);
     this.themeLeft?.setPosition(this.themeBase.x, this.themeBase.y);
     this.themeRight?.setPosition(this.themeBase.x + handX, this.themeBase.y);
@@ -788,19 +820,14 @@ export class SqueezeView {
   }
 
   private hintText(): string {
-    if (isFullyPeeked(this.state, this.config)) {
-      return '快速往右滑，三張攤開';
+    if (this.thirdSeen) {
+      return '點兩下開牌';
     }
-    if (this.state.catchTriggered) {
-      return '繼續往右拉看第三張，或往下滑改橫瞇最後一張';
-    }
-    return '往右慢慢拉，看第二張';
+    return `${this.state.catchTriggered ? '繼續往右滑，看第三張' : '往右滑開'}\n${HINT_CHANGE}`;
   }
 
   private pulseCatch(): void {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(25);
-    }
+    vibrate();
     // 牌輕輕頓一下，像手指抓到第二張
     this.scene.tweens.add({
       targets: this.cardLayer,
@@ -817,8 +844,9 @@ export class SqueezeView {
     }
     this.finishing = true;
     this.dragging = false;
-    this.rotating = false;
+    this.pending = null;
     this.mode = 'slide';
+    this.side.leave();
     this.state = finishSqueeze(this.state);
     this.hint.setVisible(false);
     this.openAll.setVisible(false);
@@ -853,17 +881,15 @@ export class SqueezeView {
       });
     }
     // 瞇最後一張的德州手也一起退場（橫拉時本來就藏著）。
-    for (const set of [this.lastHands.portrait, this.lastHands.landscape]) {
-      for (const group of [set.shadow, set.back, set.front]) {
-        if (!group.visible) continue;
-        this.scene.tweens.add({
-          targets: group,
-          y: group.y + 500,
-          alpha: 0,
-          duration: 240,
-          ease: 'Cubic.easeIn',
-        });
-      }
+    for (const group of [this.lastHands.shadow, this.lastHands.back, this.lastHands.front]) {
+      if (!group.visible) continue;
+      this.scene.tweens.add({
+        targets: group,
+        y: group.y + 500,
+        alpha: 0,
+        duration: 240,
+        ease: 'Cubic.easeIn',
+      });
     }
     this.shadows.forEach((shadow) => shadow.setVisible(false));
     this.scene.tweens.add({ targets: this.dim, alpha: 0, duration: 380 });
@@ -900,6 +926,12 @@ export class SqueezeView {
         this.options.onDone();
       },
     });
+  }
+}
+
+function vibrate(): void {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    navigator.vibrate(25);
   }
 }
 
