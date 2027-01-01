@@ -17,9 +17,11 @@ import {
   type SideState,
 } from '../sideSqueeze/core';
 import { PAPER } from './cardArt/pen';
-import { REVEAL_SHIFT, SIDE_CARD, SIDE_COVER, SIDE_COVERS, cornerPatch, sidePose } from './sideLayout';
+import { REVEAL_SHIFT, SIDE_CARD, SIDE_COVER, SIDE_COVERS, SIDE_ZOOM, cornerPatch, pullOf, sidePose } from './sideLayout';
 
-const ENTER_MS = 420;
+/** 收攏後把牌放下來：只往下這麼一點，不轉、不飛（決策者 2027-01-01 18:40）。 */
+const PUT_DOWN_MS = 120;
+const PUT_DOWN_FROM = -16;
 const OPEN_MS = { slide: 260, 'pull-out': 180 } as const;
 /** 整張揭曉後停著給玩家看的時間。 */
 const LOOK_MS = 600;
@@ -31,6 +33,7 @@ const AWAY = { left: -500, right: 620 };
  * 兩隻手都用現有的圖層，不另外加圖。左手是直咪的左手；右手是橫咪的左手左右翻面再轉向，
  * 因為現成的右手圖右側是切齊的，移到畫面中間會看到切口。
  * tip：拇指尖在圖上的比例位置。at：拇指尖在畫面上的位置（左手相對牌心，右手相對第三張的右上角）。
+ * at 和 scale 是放大前的值，用的時候都乘 SIDE_ZOOM，手和牌的相對位置才不變。
  */
 const HANDS = {
   left: {
@@ -81,7 +84,7 @@ export class SideLast {
   private card: Card | null = null;
   /** 動畫進行中，手指不能拉。 */
   private busy = false;
-  /** 還在收攏轉橫。 */
+  /** 牌還在放下來。 */
   entering = false;
   /** 每次進場、退場都加一，舊的動畫就不再作用。 */
   private run = 0;
@@ -116,33 +119,30 @@ export class SideLast {
     return key && this.scene.textures.exists(key) ? this.scene.add.image(0, 0, key).setVisible(false) : undefined;
   }
 
-  /** 從現在的樣子收成一疊並轉橫。fadeOld 給 1 到 0，讓原本的手先退場。 */
-  enter(card: Card, fadeOld: (alpha: number) => void): void {
+  /** 牌已經收成一疊、第三張整張蓋好：直接換到邊咪的位置和方向，輕輕放下。 */
+  enter(card: Card): void {
     const { layer, images } = this.cards;
     const pose = sidePose();
-    const from = { x: layer.x, y: layer.y, rotation: layer.rotation, scale: layer.scaleX };
-    const starts = images.map(({ x, y }) => ({ x, y }));
     this.card = card;
     this.state = createSideState();
     this.run += 1;
     this.entering = true;
     this.onHint(HINTS.sides);
     this.sizeHands();
-    this.animate(ENTER_MS, (t) => {
-      layer
-        .setPosition(mix(from.x, pose.x, t), mix(from.y, pose.y, t))
-        .setRotation(mix(from.rotation, pose.rotation, t))
-        .setScale(mix(from.scale, pose.scale, t));
-      starts.forEach(({ x, y }, index) => {
-        const to = this.restOf(index);
-        this.place(index, mix(x, to.x, t), mix(y, to.y, t));
-      });
-      fadeOld(Math.max(0, 1 - t * 2));
-      const shown = Math.max(0, t * 2 - 1);
-      this.placeHands(AWAY.left * (1 - shown), AWAY.right * (1 - shown), shown);
-    }, () => {
-      // 第三張這時整張蓋著，轉過來看不見
-      images[0]!.setRotation(turnsForSide(card) ? Math.PI : 0);
+    // 第三張這時整張蓋著，轉過來看不見
+    images[0]!.setRotation(turnsForSide(card) ? Math.PI : 0);
+    images.forEach((_image, index) => {
+      const { x, y } = this.restOf(index);
+      this.place(index, x, y);
+    });
+    layer.setRotation(pose.rotation).setScale(pose.scale);
+    const putDown = (t: number): void => {
+      const lift = PUT_DOWN_FROM * (1 - t);
+      layer.setPosition(pose.x, pose.y + lift);
+      this.placeHands(0, 0, 1, lift);
+    };
+    putDown(0);
+    this.animate(PUT_DOWN_MS, putDown, () => {
       this.busy = false;
       this.entering = false;
       this.layout();
@@ -162,7 +162,7 @@ export class SideLast {
       return false;
     }
     const before = this.state;
-    const next = dragSide(before, dx / SIDE_CARD.length, now);
+    const next = dragSide(before, pullOf(dx), now);
     if (next.stage === 'open') {
       this.reveal('slide');
       return false;
@@ -256,22 +256,22 @@ export class SideLast {
       if (!hand) continue;
       hand
         .setOrigin(tip.x, tip.y)
-        .setScale((flip * scale * box.w) / hand.width, (scale * box.h) / hand.height)
+        .setScale((flip * scale * SIDE_ZOOM * box.w) / hand.width, (scale * SIDE_ZOOM * box.h) / hand.height)
         .setRotation((rotation * Math.PI) / 180);
     }
   }
 
-  private placeHands(left: number, right: number, alpha: number): void {
+  private placeHands(left: number, right: number, alpha: number, down = 0): void {
     const pose = sidePose();
     const shown = alpha > 0 && hbSqueezeHandsMode() !== 'none';
     this.hands.left
-      ?.setPosition(pose.x + HANDS.left.at.x + left, pose.y + HANDS.left.at.y)
+      ?.setPosition(pose.x + HANDS.left.at.x * SIDE_ZOOM + left, pose.y + HANDS.left.at.y * SIDE_ZOOM + down)
       .setAlpha(alpha)
       .setVisible(shown);
     this.hands.right
       ?.setPosition(
-        pose.x + SIDE_CARD.length / 2 + HANDS.right.at.x + right,
-        pose.y - SIDE_CARD.short / 2 + HANDS.right.at.y,
+        pose.x + SIDE_CARD.length / 2 + HANDS.right.at.x * SIDE_ZOOM + right,
+        pose.y - SIDE_CARD.short / 2 + HANDS.right.at.y * SIDE_ZOOM + down,
       )
       .setAlpha(alpha)
       .setVisible(shown);

@@ -3,7 +3,7 @@ import { GAME_WIDTH } from '../src/config/game';
 import { RANKS, SUITS, type Rank } from '../src/rules/cards';
 import { sideFace, turnsForSide } from '../src/sideSqueeze/cardFace';
 import { DEFAULT_SIDE_CONFIG, revealSteps, turnedFace } from '../src/sideSqueeze/core';
-import { SIDE_CARD, SIDE_COVERS, cornerPatch, sidePose } from '../src/ui/sideLayout';
+import { REVEAL_SHIFT, SIDE_CARD, SIDE_COVERS, SIDE_ZOOM, pullOf, cornerPatch, sidePose } from '../src/ui/sideLayout';
 
 const edge = sidePose().x + SIDE_CARD.length / 2;
 
@@ -13,7 +13,27 @@ describe('where the cards sit for the side squeeze', () => {
   });
 
   it('leaves enough of the stack on screen for the left hand to press', () => {
-    expect(edge).toBeGreaterThan(GAME_WIDTH * 0.4);
+    expect(edge).toBeGreaterThan(GAME_WIDTH * 0.35);
+  });
+
+  it('draws the cards 1.2 times as big as before', () => {
+    expect(SIDE_ZOOM).toBe(1.2);
+    expect(SIDE_CARD.length).toBeCloseTo(500 * 1.2, 6);
+    expect(SIDE_CARD.short / SIDE_CARD.length).toBeCloseTo(2.5 / 3.5, 6);
+  });
+
+  it('gets as far with half the finger travel it took before', () => {
+    // 放大前牌長 500、手指和牌 1:1
+    for (const progress of [0.1, 0.2, 0.55, 0.74]) expect(pullOf((progress * 500) / 2)).toBeCloseTo(progress, 6);
+  });
+
+  it('fits the opened card on the smallest phone, clear of the hint and the button', () => {
+    const middle = edge + SIDE_CARD.length / 2 + REVEAL_SHIFT;
+    expect(middle).toBeCloseTo(GAME_WIDTH / 2, 6);
+    expect(SIDE_CARD.length).toBeLessThan(GAME_WIDTH);
+    // 測試環境的畫布是最矮的 720x1280，跟 375x667 一樣
+    expect(sidePose().y - SIDE_CARD.short / 2).toBeGreaterThan(300);
+    expect(sidePose().y + SIDE_CARD.short / 2).toBeLessThan(1000);
   });
 
   it('can cover the third card with both cards or with the second one alone', () => {
