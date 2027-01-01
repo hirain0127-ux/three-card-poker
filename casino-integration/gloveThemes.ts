@@ -39,6 +39,8 @@
 import type Phaser from "phaser";
 import type { CartoonHandKey } from "./pokerOriginal/hbStorage";
 import type { GloveAlignPose } from "./pokerOriginal/wholeHand";
+/* 測試版：不打包主題手套，合併到 main 前要移除（圖檔保留不動，
+   只是不引用；移除時把這幾處註解還原）
 import doraemonPortrait from "./assets/gloveThemes/doraemon-portrait.png";
 import doraemonLandscape from "./assets/gloveThemes/doraemon-landscape.png";
 import doraemonSlide from "./assets/gloveThemes/doraemon-slide.png";
@@ -87,20 +89,24 @@ import spongebobSlide from "./assets/gloveThemes/spongebob-slide.png";
 import luigiPortrait from "./assets/gloveThemes/luigi-portrait.png";
 import luigiLandscape from "./assets/gloveThemes/luigi-landscape.png";
 import luigiSlide from "./assets/gloveThemes/luigi-slide.png";
+*/
 
 export type GloveThemePose = "portrait" | "landscape" | "slide";
 
 /** Every cartoon glove is a repo theme cutout (16 themes). */
 export type GloveThemeKey = CartoonHandKey;
 
-export function hasGloveTheme(key: CartoonHandKey): key is GloveThemeKey {
-  return key.length > 0;
+// 測試版：不打包主題手套，合併到 main 前要移除
+// （原本是 return key.length > 0）
+export function hasGloveTheme(_key: CartoonHandKey): _key is GloveThemeKey {
+  return false;
 }
 
 /** Pose cutout URLs per theme — the original PNG files.
  *  Mutable: sharedImages.ts swaps in the server-shared data
  *  URLs (the same original bytes) over these bundled ones. */
-export const GLOVE_THEME_URLS: Record<GloveThemeKey, Record<GloveThemePose, string>> = {
+export const GLOVE_THEME_URLS = {
+  /* 測試版：不打包主題手套，合併到 main 前要移除
   doraemon: { portrait: doraemonPortrait, landscape: doraemonLandscape, slide: doraemonSlide },
   pikachu: { portrait: pikachuPortrait, landscape: pikachuLandscape, slide: pikachuSlide },
   kitty: { portrait: kittyPortrait, landscape: kittyLandscape, slide: kittySlide },
@@ -117,11 +123,13 @@ export const GLOVE_THEME_URLS: Record<GloveThemeKey, Record<GloveThemePose, stri
   snoopy: { portrait: snoopyPortrait, landscape: snoopyLandscape, slide: snoopySlide },
   spongebob: { portrait: spongebobPortrait, landscape: spongebobLandscape, slide: spongebobSlide },
   luigi: { portrait: luigiPortrait, landscape: luigiLandscape, slide: luigiSlide },
-};
+  */
+} as Record<GloveThemeKey, Record<GloveThemePose, string>>;
 
 /** Picker thumbnails: the original 直咪 file itself, shown
  *  small by the browser — no thumbnail copy is made. */
-export const GLOVE_THEME_THUMB_URLS: Record<GloveThemeKey, string> = {
+export const GLOVE_THEME_THUMB_URLS = {
+  /* 測試版：不打包主題手套，合併到 main 前要移除
   doraemon: doraemonPortrait,
   pikachu: pikachuPortrait,
   kitty: kittyPortrait,
@@ -138,7 +146,8 @@ export const GLOVE_THEME_THUMB_URLS: Record<GloveThemeKey, string> = {
   snoopy: snoopyPortrait,
   spongebob: spongebobPortrait,
   luigi: luigiPortrait,
-};
+  */
+} as Record<GloveThemeKey, string>;
 
 /** Where the whole original picture sits over the squeeze, and
  *  how large it is shown — placement only, the picture itself

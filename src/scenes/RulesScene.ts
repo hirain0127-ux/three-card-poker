@@ -61,7 +61,7 @@ export class RulesScene extends Phaser.Scene {
 
     const lines = [
       '玩家對莊家，使用虛擬籌碼，不涉及真錢。',
-      '籌碼是 HB籌碼，靠跳一跳、砰砰柳丁賺，不能重置。',
+      '測試版：起始 200,000，低於 10,000 自動補 300,000。',
       '先選籌碼（100 / 500 / 1000），再點注區加碼。',
       `每個有押的注區至少 ${formatAmount(MIN_BET)}，且須為 ${formatAmount(MIN_BET)} 的倍數。`,
       '可只下 Ante 或只下 Pair Plus，但至少要下一注。JP 與 6-Card Bonus 可選擇是否參加。',

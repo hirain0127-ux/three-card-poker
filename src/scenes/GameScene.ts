@@ -830,10 +830,10 @@ export class GameScene extends Phaser.Scene {
       ease: 'Sine.easeOut',
       onUpdate: () => {
         this.displayedPool = Math.round(state.value);
-        this.poolText.setText(`共用彩池 JP  ${formatAmount(this.displayedPool)}`);
+        this.poolText.setText(`JP 彩池  ${formatAmount(this.displayedPool)}`);
       },
       onComplete: () => {
-        this.poolText.setText(`共用彩池 JP  ${formatAmount(to)}`);
+        this.poolText.setText(`JP 彩池  ${formatAmount(to)}`);
         onDone();
       },
     });
@@ -880,7 +880,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.cardBackKey = cardBackTextureKey(snap.cardBack);
     const poolAmount = this.displayedPool ?? snap.jackpotPool.amount;
-    this.poolText.setText(`共用彩池 JP  ${formatAmount(poolAmount)}`);
+    this.poolText.setText(`JP 彩池  ${formatAmount(poolAmount)}`);
     this.showBalance();
     this.messageText.setText(
       this.jpAccepting
