@@ -17,13 +17,13 @@ export function playerHandLine({ playerHand, settlement }: Pick<SessionSnapshot,
 interface HandsShown {
   /** 牌還沒發到桌上，包括莊家正在收 JP 籌碼、彩池正在加。 */
   dealing: boolean;
-  /** 玩家的牌已經翻開（咪完牌）。 */
+  /** 玩家的牌已經翻開（瞇完牌）。 */
   player: boolean;
   /** 莊家的牌已經翻開。 */
   dealer: boolean;
 }
 
-/** 牌桌上雙方的牌型文字，對應的牌翻開後才有，否則等於咪牌前先看到結果。 */
+/** 牌桌上雙方的牌型文字，對應的牌翻開後才有，否則等於瞇牌前先看到結果。 */
 export function handLines(
   snap: Pick<SessionSnapshot, 'playerHand' | 'dealerHand' | 'settlement'>,
   { dealing, player, dealer }: HandsShown,

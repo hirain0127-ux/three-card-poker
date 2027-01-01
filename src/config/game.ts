@@ -31,7 +31,7 @@ export const JACKPOT_POOL_RATE = 1;
 export const JACKPOT_CONTRIBUTION = Math.round(JACKPOT_WAGER * JACKPOT_POOL_RATE);
 
 export const GAME_WIDTH = 720;
-/** 原始設計高度。咪牌與彈出視窗以此為準，再置中到實際高度。 */
+/** 原始設計高度。瞇牌與彈出視窗以此為準，再置中到實際高度。 */
 export const DESIGN_HEIGHT = 1280;
 
 /** 最長的手機畫面，遮罩和手都要蓋得到這麼高。 */
@@ -47,7 +47,7 @@ export function gameHeightFor(width: number, height: number): number {
 
 /**
  * 載入後手機轉向時的畫布高度。牌桌照載入時的高度排好就不動；
- * 橫著載入再轉直式時上下加高，咪牌的手才不會在畫面中間被切平。
+ * 橫著載入再轉直式時上下加高，瞇牌的手才不會在畫面中間被切平。
  */
 export function canvasHeightFor(width: number, height: number, loadedHeight: number): number {
   return Math.max(loadedHeight, gameHeightFor(width, height));
@@ -74,7 +74,7 @@ export const GAME_FPS = { smoothStep: false };
 
 export const SQUEEZE_STORAGE_KEY = 'three-card-poker-squeeze-v1';
 
-/** 咪牌快速右滑結束的速度門檻，單位為遊戲座標像素／毫秒。 */
+/** 瞇牌快速右滑結束的速度門檻，單位為遊戲座標像素／毫秒。 */
 export const SQUEEZE_FLING_VELOCITY = 1.6;
 
 /** 快速右滑至少要滑過的距離，太短的抖動不算。 */
@@ -86,11 +86,11 @@ export const SQUEEZE_FLING_WINDOW_MS = 100;
 /** 完整露出左上角數字和小花色所需的牌寬比例。 */
 export const SQUEEZE_INDEX_RATIO = 0.14;
 
-/** 咪牌時牌的傾斜角度（度）：牌擺正，照影片裡拿正後咪牌那段，跟 tools/cut_video_hands.py 的 TILT 一致。 */
+/** 瞇牌時牌的傾斜角度（度）：牌擺正，照影片裡拿正後瞇牌那段，跟 tools/cut_video_hands.py 的 TILT 一致。 */
 export const SQUEEZE_TILT_DEG = 0;
 
 /**
- * 第一張的牌邊拉到第二張數字的幾成就「卡一點」，接著可以咪第三張。
+ * 第一張的牌邊拉到第二張數字的幾成就「卡一點」，接著可以瞇第三張。
  * 第一張的圓角旁會多露出一點數字頂端，所以依每個字的形狀各自調整，
  * 連圓角旁一起算是數字寬度的 66–67%，再扣掉牌邊陰影，看得到約 65%。
  * 改了 SQUEEZE_TILT_DEG 要重算，tests/squeeze.test.ts 會檢查。

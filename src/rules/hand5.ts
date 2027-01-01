@@ -37,7 +37,7 @@ export interface Hand5 {
 }
 
 function isFlush(cards: readonly Card[]): boolean {
-  return cards.every((card) => card.suit === cards[0].suit);
+  return cards.every((card) => card.suit === cards[0]?.suit);
 }
 
 /** 回傳順子高張；A-2-3-4-5 視為 5 高。不是順子則回傳 null。 */
@@ -50,11 +50,11 @@ export function straightHigh5(cards: readonly Card[]): number | null {
     return 5;
   }
   for (let i = 1; i < ranks.length; i += 1) {
-    if (ranks[i] !== ranks[i - 1] + 1) {
+    if (ranks[i] !== (ranks[i - 1] ?? 0) + 1) {
       return null;
     }
   }
-  return ranks[4];
+  return ranks[4] ?? null;
 }
 
 function rankCounts(cards: readonly Card[]): Array<{ rank: number; count: number }> {
@@ -75,6 +75,9 @@ export function evaluateHand5(cards: readonly Card[]): Hand5 {
   const flush = isFlush(cards);
   const straightHigh = straightHigh5(cards);
   const groups = rankCounts(cards);
+  const group0 = groups[0] ?? { rank: 0, count: 0 };
+  const group1 = groups[1] ?? { rank: 0, count: 0 };
+  const group2 = groups[2] ?? { rank: 0, count: 0 };
   const ranksDesc = cards.map((card) => card.rank).sort((a, b) => b - a);
 
   let category: Hand5Category;
@@ -86,28 +89,28 @@ export function evaluateHand5(cards: readonly Card[]): Hand5 {
   } else if (flush && straightHigh !== null) {
     category = 'straightFlush';
     ranks = [straightHigh];
-  } else if (groups[0].count === 4) {
+  } else if (group0.count === 4) {
     category = 'fourOfAKind';
-    ranks = [groups[0].rank, groups[1].rank];
-  } else if (groups[0].count === 3 && groups[1].count === 2) {
+    ranks = [group0.rank, group1.rank];
+  } else if (group0.count === 3 && group1.count === 2) {
     category = 'fullHouse';
-    ranks = [groups[0].rank, groups[1].rank];
+    ranks = [group0.rank, group1.rank];
   } else if (flush) {
     category = 'flush';
     ranks = ranksDesc;
   } else if (straightHigh !== null) {
     category = 'straight';
     ranks = [straightHigh];
-  } else if (groups[0].count === 3) {
+  } else if (group0.count === 3) {
     category = 'threeOfAKind';
-    ranks = [groups[0].rank, ...groups.slice(1).map((group) => group.rank)];
-  } else if (groups[0].count === 2 && groups[1].count === 2) {
+    ranks = [group0.rank, ...groups.slice(1).map((group) => group.rank)];
+  } else if (group0.count === 2 && group1.count === 2) {
     category = 'twoPair';
-    const pairs = [groups[0].rank, groups[1].rank].sort((a, b) => b - a);
-    ranks = [...pairs, groups[2].rank];
-  } else if (groups[0].count === 2) {
+    const pairs = [group0.rank, group1.rank].sort((a, b) => b - a);
+    ranks = [...pairs, group2.rank];
+  } else if (group0.count === 2) {
     category = 'pair';
-    ranks = [groups[0].rank, ...groups.slice(1).map((group) => group.rank)];
+    ranks = [group0.rank, ...groups.slice(1).map((group) => group.rank)];
   } else {
     category = 'highCard';
     ranks = ranksDesc;

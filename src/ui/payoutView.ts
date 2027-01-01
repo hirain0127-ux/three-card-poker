@@ -53,7 +53,7 @@ interface PayoutHooks {
 export class PayoutView {
   private readonly root: Phaser.GameObjects.Container;
   private readonly dealer = dealerSpot(LAYOUT);
-  private places = payoutPlaces(LAYOUT, false);
+  private places: Record<SettledSpot, PayoutPlace>;
   /** 所有會動的東西，清桌時一起停掉。 */
   private readonly parts: object[] = [];
   private readonly winnings: Phaser.GameObjects.Container[] = [];
@@ -88,6 +88,7 @@ export class PayoutView {
     private readonly stakes: Partial<Record<SettledSpot, Phaser.GameObjects.Container>>,
     private readonly hooks: PayoutHooks,
   ) {
+    this.places = payoutPlaces(LAYOUT, false, stageHeight);
     this.root = scene.add.container(0, 0).setDepth(8);
   }
 
@@ -111,7 +112,7 @@ export class PayoutView {
   }
 
   private pay(summary: SettlementSummary, { jpCards, returned }: Omit<ShowOptions, 'celebrate'>): void {
-    this.places = payoutPlaces(LAYOUT, jpCards);
+    this.places = payoutPlaces(LAYOUT, jpCards, this.stageHeight);
     const items = payoutItems(summary).filter(({ spot }) => !this.shown.has(spot));
     items.forEach(({ spot }) => this.shown.add(spot));
     const { collectAt, winAt, end } = payoutSchedule(items);
@@ -285,7 +286,10 @@ export class PayoutView {
 
   private push(item: PayoutItem, delay: number): void {
     const { push } = PAYOUT_TIMING;
-    const pile = this.pile(payoutPile(item.net).map(chipTextureKey), payoutChipSize(LAYOUT.radius), PAYOUT_LIFT);
+    // JP 的金額字在圓盤上半部、籌碼正上方：那疊疊得扁一點，
+    // 最上面一顆才不會頂到金額字（2027-01-01 校正）。
+    const lift = item.spot === 'jackpot' ? 3 : PAYOUT_LIFT;
+    const pile = this.pile(payoutPile(item.net).map(chipTextureKey), payoutChipSize(LAYOUT.radius), lift);
     this.winnings.push(pile);
     pile.setPosition(this.dealer.x, this.dealer.y).setVisible(false);
     const { chip } = this.places[item.spot];

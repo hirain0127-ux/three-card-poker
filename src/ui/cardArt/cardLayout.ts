@@ -210,5 +210,5 @@ export function indexNumberBox(rank: Rank): Box {
   return { left: left + x, right: right + x, top: top + y, bottom: bottom + y };
 }
 
-/** 牌中央的花色最左會到哪裡；咪牌時不能從這裡露餡。 */
+/** 牌中央的花色最左會到哪裡；瞇牌時不能從這裡露餡。 */
 export const BODY_LEFT = CENTER_X - CORNER_DX - PIP_SIZE.c.width / 2;

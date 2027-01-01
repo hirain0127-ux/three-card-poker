@@ -39,7 +39,11 @@ export function tableLayout(height: number) {
   const chipsTop = height - chips.fromBottom[0] - chips.glow.radius;
   /** 左側兩段賠率放在 JP 牌與剩餘籌碼之間的正中間。 */
   const leftPrints = (jpBottom + height - SHARED_BALANCE.fromBottom - SHARED_BALANCE.h / 2) / 2;
-  const pairScale = Math.min(1, (chipsTop - betsTop) / 150);
+  // 下方整組上移預留導覽安全距離後（sharedLayout），短舞台上籌碼盤
+  // 與注區列之間的空檔變小；Pair Plus 絲印字右側上方是空的（注區
+  // 都在它左邊），縮放下限 0.7 讓它往上伸展也不會壓到籌碼盤，
+  // 不會縮成一團看不清。
+  const pairScale = Math.min(1, Math.max(0.7, (chipsTop - betsTop) / 150));
 
   return {
     cardHeight,
@@ -65,8 +69,10 @@ export function tableLayout(height: number) {
     play: { y: playY, box: playBox },
     /** 絨布上的賠率字：左邊 6 Card 與 Ante Bonus，右邊 Pair Plus 在籌碼上方。 */
     prints: {
-      sixCardY: leftPrints - 45,
-      anteBonusY: leftPrints + 80,
+      // 餘額框上移後 JP 牌與餘額框之間的空檔變小，兩段字靠攏一點，
+      // 短舞台上也不會被餘額框蓋住最後一行。
+      sixCardY: leftPrints - 50,
+      anteBonusY: leftPrints + 70,
       pairY: chipsTop - 10 - 58 * pairScale,
       pairScale,
     },

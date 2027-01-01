@@ -22,8 +22,9 @@ import { AutoSqueeze } from '../game/autoSqueeze';
 import { cardBackTextureKey } from '../game/cardBack';
 import { jackpotSensorLook } from '../game/jackpotSensor';
 import { nextReveal } from '../game/reveal';
-import { readRevealMode, writeRevealMode, type RevealMode } from '../game/squeezeSettings';
+import type { RevealMode } from '../game/squeezeSettings';
 import { subscribeJackpot } from '../jackpot/sharedJackpot';
+import { hbPokerDecideHand, hbPokerHasLockedHand, hbPokerStartHand, hbTcpDeck } from '../../hbStorage';
 import { type Card } from '../rules/cards';
 import { HAND5_NAME } from '../rules/hand5';
 import {
@@ -37,7 +38,7 @@ import {
 import { ChipStack } from '../ui/chipStack';
 import { chipTextureKey, ensureChipTextures } from '../ui/chips';
 import { addArcPrint, addFeltPrint } from '../ui/feltPrint';
-import { preloadHands } from '../ui/hands';
+import { gloveHands, preloadHands } from '../ui/hands';
 import { addBalance, type BalanceView } from '../ui/balance';
 import { BetPressInput } from '../ui/betPressInput';
 import { RENDER_SCALE, fitCamera } from '../ui/hiDpi';
@@ -63,7 +64,7 @@ import {
   drawPlaySpot,
 } from '../ui/betSpots';
 import { JP_SENSOR_RADIUS, LAYOUT } from '../ui/tableLayout';
-import { chipTrayShown, feltActions, GESTURE_WORDS, onBlankFelt, type TableAction } from '../ui/feltGestures';
+import { chipTrayShown, feltActions, feltGestureZone, GESTURE_SWIPE_ONLY, GESTURE_WORDS, type TableAction } from '../ui/feltGestures';
 import { showGestureWord, TableGestures } from '../ui/tableGestures';
 import { HUD_BAR, TapCatcher } from '../ui/tapCatcher';
 import { addButton, addCasinoLabel, addLabel, ensureButtonTextures, type ButtonHandle } from '../ui/widgets';
@@ -109,6 +110,10 @@ export class GameScene extends Phaser.Scene {
   private jpLamp!: Phaser.GameObjects.Image;
   private jpCardFrames!: Phaser.GameObjects.Container;
   private jpAccepting = false;
+  /** HB Casino Club: bets are locking server-side before the deal. */
+  private hbStarting = false;
+  /** HB Casino Club: decision is locking server-side before reveal. */
+  private hbDeciding = false;
   private displayedPool: number | null = null;
   /** 莊家與 JP 的牌是否已經翻完放回桌面。 */
   private dealerRevealed = false;
@@ -149,11 +154,12 @@ export class GameScene extends Phaser.Scene {
   private inspectOverlay!: Phaser.GameObjects.Container;
   private inspectImage!: Phaser.GameObjects.Image;
   private lastPhase: string | null = null;
-  private revealMode: RevealMode = 'squeeze';
+  // HB Casino Club (Hirain, 2026-12-31): 瞇牌／直接開牌切換拿掉，
+  // 固定瞇牌；舊存檔選過直接開牌也不再讀。
+  private readonly revealMode: RevealMode = 'squeeze';
   private cardsRevealed = true;
   /** 牌型文字正在等牌落定或翻好。 */
   private readonly heldLines = new Map<'player' | 'dealer', Phaser.Tweens.Tween>();
-  private revealModeButton!: ButtonHandle;
   private squeeze?: SqueezeView;
   private readonly autoSqueeze = new AutoSqueeze({
     delay: (ms, run) => this.time.delayedCall(ms, run),
@@ -178,7 +184,6 @@ export class GameScene extends Phaser.Scene {
       seed: data.seed,
       persistBankroll: writeBankroll,
     });
-    this.revealMode = readRevealMode();
     this.cardsRevealed = true;
   }
 
@@ -187,6 +192,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
+    // 卡通手： glove painted onto the original hand layers in
+    // place, before the squeeze view reads them.
+    gloveHands(this);
     fitCamera(this);
     this.cameras.main.setBackgroundColor('#2a1214');
     ensureChipTextures(this);
@@ -207,6 +215,10 @@ export class GameScene extends Phaser.Scene {
       tableGap: CARD_GAP,
       onDone: () => {
         this.cardsRevealed = true;
+        // Squeeze large cards are done; free them before the
+        // dealer reveal + payout peak (2026-12-31 crashes). The
+        // inspect overlay redraws on demand.
+        releaseLargeCardTextures(this);
         this.refresh();
       },
     });
@@ -303,25 +315,23 @@ export class GameScene extends Phaser.Scene {
 
   private buildHud(): void {
     this.balance = addBalance(this, GAME_HEIGHT);
-    this.poolText = addLabel(this, 690, 76, '', 22, '#ffe08a', 1);
-    this.messageText = addLabel(this, 30, 76, '', 18, '#f7f1de', 0);
-    addButton(this, 484, HUD_BAR.y, 82, HUD_BAR.h, '賠率', () => this.payoutOverlay.setVisible(true), 'hud');
-    addButton(this, 570, HUD_BAR.y, 82, HUD_BAR.h, '規則', () => {
+    // 頂部三列分開排，互不重疊（2027-01-01，21:9 真機回報）：
+    // 第一列左邊是俱樂部返回／音效兩顆圓鍵（DOM，約佔 x<190）、
+    // 右邊賠率／規則兩顆鍵（x>529），共用彩池字置中放兩組鍵
+    // 之間；提示字獨占第二列置中全寬，最長的結算提示也一行
+    // 顯示完，不會換行壓到下面的 THREE CARD POKER 標題
+    // （標題 y>=104），也不會被返回／音樂鍵或彩池字蓋住。
+    this.poolText = addLabel(this, 360, HUD_BAR.y, '', 20, '#ffe08a');
+    // 中心略往右偏，讓最長提示的左端也避開左上角兩顆圓鍵。
+    this.messageText = addLabel(this, 388, 76, '', 16, '#f7f1de');
+    this.messageText.setWordWrapWidth(640);
+    // 瞇牌切換與重置籌碼拿掉（Hirain, 2026-12-31）：HB籌碼靠小遊戲
+    // 賺，不能重置；剩賠率、規則靠右排。
+    addButton(this, 570, HUD_BAR.y, 82, HUD_BAR.h, '賠率', () => this.payoutOverlay.setVisible(true), 'hud');
+    addButton(this, 656, HUD_BAR.y, 82, HUD_BAR.h, '規則', () => {
       this.scene.pause();
       this.scene.launch('rules');
     }, 'hud');
-    addButton(this, 656, HUD_BAR.y, 82, HUD_BAR.h, '重置', () => {
-      this.session.resetChips();
-      this.refresh();
-    }, 'hud');
-    this.revealModeButton = addButton(this, 378, HUD_BAR.y, 122, HUD_BAR.h, '咪牌', () => {
-      this.revealMode = this.revealMode === 'squeeze' ? 'direct' : 'squeeze';
-      writeRevealMode(this.revealMode);
-      this.revealModeButton.setLabel(this.revealMode === 'squeeze' ? '咪牌' : '直接開牌');
-      this.autoSqueeze.modeChanged(this.revealMode);
-      this.refresh();
-    }, 'hud');
-    this.revealModeButton.setLabel(this.revealMode === 'squeeze' ? '咪牌' : '直接開牌');
   }
 
   private buildCards(): void {
@@ -343,10 +353,15 @@ export class GameScene extends Phaser.Scene {
       .image(360, JP_Y, 'jp-sensor-dark')
       .setDisplaySize(JP_SENSOR_RADIUS * 2, JP_SENSOR_RADIUS * 2);
     this.jpSensor.setInteractive({ useHandCursor: true });
+    this.jpSensor.setName(GESTURE_SWIPE_ONLY);
 
     const pairHit = drawCircleBetSpot(this, PAIR_SPOT.x, PAIR_SPOT.y, PAIR_SPOT.radius, 'Pair Plus');
     const sixCardHit = drawCircleBetSpot(this, SIX_CARD_SPOT.x, SIX_CARD_SPOT.y, SIX_CARD_SPOT.radius, '6 Card Bonus');
     const anteHit = drawAnteSpot(this);
+    // 注區上只能上滑做手勢，雙擊留給加注（見 feltGestures）。
+    pairHit.setName(GESTURE_SWIPE_ONLY);
+    sixCardHit.setName(GESTURE_SWIPE_ONLY);
+    anteHit.setName(GESTURE_SWIPE_ONLY);
     drawPlaySpot(this, () => this.onPlaySpot());
     // 光暈蓋在桌面印刷與牌之上，籌碼與金額之下
     const light = (key: string): Phaser.GameObjects.Image =>
@@ -380,7 +395,7 @@ export class GameScene extends Phaser.Scene {
       (x, y) => this.onSettledButton(x, y),
       (pressedAt) => this.payouts.tap(pressedAt),
       // 蓋住時只有等待收回可以上滑，動畫途中不行
-      (pointer) => this.pressFelt(pointer, this.payouts.waiting),
+      (pointer) => this.pressFelt(pointer, this.payouts.waiting ? 'waiting' : 'blocked'),
     );
     this.payouts = new PayoutView(this, GAME_HEIGHT, {
       ante: this.anteStack.view,
@@ -408,13 +423,13 @@ export class GameScene extends Phaser.Scene {
 
   /** 還沒按開始、莊家也還沒在收 JP。 */
   private canChangeBets(): boolean {
-    return this.session.snapshot().phase === 'betting' && !this.jpAccepting && this.displayedPool === null;
+    return this.session.snapshot().phase === 'betting' && !this.jpAccepting && !this.hbStarting && this.displayedPool === null;
   }
 
   private onBetTap(spot: ClearableSpot): void {
     if (spot !== 'jackpot') {
       this.act(() => this.session.placeBet(spot), true);
-    } else if (this.session.snapshot().phase === 'betting' && !this.jpAccepting) {
+    } else if (this.session.snapshot().phase === 'betting' && !this.jpAccepting && !this.hbStarting) {
       this.act(() => this.session.toggleJackpot(), true);
     }
   }
@@ -422,7 +437,7 @@ export class GameScene extends Phaser.Scene {
   private onPlaySpot(): void {
     const snap = this.session.snapshot();
     if (snap.phase === 'decision' && this.cardsRevealed) {
-      this.act(() => this.session.playHand());
+      this.onDecision(false);
       return;
     }
     this.messageText.setText('看牌後才可在 Play 區跟注。');
@@ -477,6 +492,7 @@ export class GameScene extends Phaser.Scene {
         hitAreaCallback: Phaser.Geom.Circle.Contains,
         useHandCursor: true,
       });
+      hit.setName(GESTURE_SWIPE_ONLY);
       hit.on('pointerdown', () => {
         this.session.selectChip(chip);
         this.refresh();
@@ -492,20 +508,23 @@ export class GameScene extends Phaser.Scene {
       addButton(this, 360, GAME_HEIGHT - fromBottom, w, h, label, onClick, 'action', (pressedAt) =>
         this.swapGuard.accepts(name, pressedAt),
       );
-    this.clearButton = button('clear', '清除', () => this.act(() => this.session.clearBets()));
+    this.clearButton = button('clear', '清除', () => { if (!this.hbStarting) this.act(() => this.session.clearBets()); });
     this.startButton = button('start', '開始', () => this.perform('start'));
     this.rebetButton = button('rebet', '重複下注', () => this.perform('rebet'));
     this.foldButton = button('fold', '棄牌', () => this.perform('fold'));
-    this.playButton = button('play', '跟注 Play', () => this.act(() => this.session.playHand()));
+    this.playButton = button('play', '跟注 Play', () => this.onDecision(false));
     this.nextButton = button('next', '下一局', () => this.act(() => this.session.nextRound()));
     this.collectButton = button('collect', SHARED_COLLECT.buttonText, () => this.payouts.collectChips());
   }
 
   /** 按鈕與牌桌手勢共用。回傳有沒有做成；沒做成時提示已經寫在桌上。還沒收回就重複下注，等於先收回。 */
   private perform(action: TableAction): boolean {
+    if (this.hbStarting) {
+      return false;
+    }
     switch (action) {
       case 'fold':
-        return this.act(() => this.session.fold());
+        return this.onDecision(true);
       case 'rebet':
         return this.act(() => this.session.rebet());
       case 'start':
@@ -513,11 +532,11 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** 牌桌空白處往上滑、雙擊（決策者 2026-12-30 20:45、20:48）。放開時才判定。 */
+  /** 牌桌往上滑、雙擊（決策者 2026-12-30 20:45、20:48；範圍 2027-01-01 放寬到牌面與注區上滑）。放開時才判定。 */
   private buildGestures(): void {
     const cancel = (): void => this.gestures.reset();
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) =>
-      this.pressFelt(pointer, over.length === 0),
+      this.pressFelt(pointer, over),
     );
     this.input.on('pointermove', ({ id, x, y }: Phaser.Input.Pointer) => this.gestures.move(id, x / RENDER_SCALE, y / RENDER_SCALE));
     this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
@@ -535,17 +554,45 @@ export class GameScene extends Phaser.Scene {
     this.input.on('gameout', cancel);
   }
 
-  /** 跟按鈕用同一套防連點，看的也是手指按下的那一刻。clear：沒有按到別的東西。 */
-  private pressFelt(pointer: Phaser.Input.Pointer, clear: boolean): void {
+  /**
+   * 跟按鈕用同一套防連點，看的也是手指按下的那一刻。
+   * over：手指底下最上面的東西；注區／籌碼（GESTURE_SWIPE_ONLY）
+   * 只能上滑，按鈕、彈窗、Play 區不做手勢，牌面與空白處都可以。
+   * 'waiting' 是結算等待收回時 TapCatcher 蓋住桌面，上滑＝收回＋重複下注；
+   * 'blocked' 是結算動畫途中，什麼手勢都不算。
+   */
+  private pressFelt(
+    pointer: Phaser.Input.Pointer,
+    over: Phaser.GameObjects.GameObject[] | 'waiting' | 'blocked',
+  ): void {
     const [x, y, at] = [pointer.x / RENDER_SCALE, pointer.y / RENDER_SCALE, pointer.downTime];
-    const onCard = [this.dealerCardsLayer, this.playerCardsLayer, this.communityLayer].some(
-      (layer) => layer.visible && (layer.list as Phaser.GameObjects.Container[]).some((card) => card.getBounds().contains(x, y)),
-    );
-    const trayShown = chipTrayShown(this.session.snapshot().phase);
-    const blank = clear && !pointer.rightButtonDown() && !onCard && onBlankFelt(LAYOUT, GAME_HEIGHT, x, y, trayShown);
     const ready = (button: FooterButton): boolean =>
       this.swapGuard.accepts(button, at) && (button !== 'rebet' || this.canRebet);
-    this.gestures.down(pointer.id, x, y, at, blank ? feltActions(ready) : null);
+    if (pointer.rightButtonDown() || over === 'blocked') {
+      this.gestures.down(pointer.id, x, y, at, null);
+      return;
+    }
+    if (over === 'waiting') {
+      const actions = feltActions(ready);
+      this.gestures.down(pointer.id, x, y, at, actions.swipeUp ? { swipeUp: actions.swipeUp } : null);
+      return;
+    }
+    const trayShown = chipTrayShown(this.session.snapshot().phase);
+    const zone = feltGestureZone(LAYOUT, GAME_HEIGHT, x, y, trayShown);
+    const top = over[0];
+    const covered = top !== undefined && top.name !== GESTURE_SWIPE_ONLY;
+    if (zone === 'none' || covered) {
+      this.gestures.down(pointer.id, x, y, at, null);
+      return;
+    }
+    const actions = feltActions(ready);
+    this.gestures.down(
+      pointer.id,
+      x,
+      y,
+      at,
+      zone === 'swipe' ? (actions.swipeUp ? { swipeUp: actions.swipeUp } : {}) : actions,
+    );
   }
 
   /** 只顯示這個階段的按鈕。 */
@@ -661,15 +708,76 @@ export class GameScene extends Phaser.Scene {
     return ok;
   }
 
-  update(): void {
+  override update(): void {
     this.squeeze?.update();
     this.betPress.update();
   }
 
   private onStart(): boolean {
-    if (this.jpAccepting) {
+    if (this.jpAccepting || this.hbStarting) {
       return false;
     }
+    // HB Casino Club server verification: lock the bets and debit
+    // the stakes server-side first, then deal the player's cards
+    // the server reveals — bets can never be sized against a known
+    // deal, and dealer/JP cards stay hidden until the decision
+    // locks. Unreachable server (embedded route) deals locally
+    // uncredited after the bridge's deadline. Invalid bets skip
+    // the lock so the original message shows.
+    const snap = this.session.snapshot();
+    const validBets =
+      snap.phase === 'betting' &&
+      (snap.ante > 0 || snap.pairPlus > 0) &&
+      [snap.ante, snap.pairPlus, snap.sixCard].every(
+        (v) => v === 0 || (v >= 100 && v % 100 === 0),
+      );
+    if (!validBets) {
+      return this.dealStart();
+    }
+    this.hbStarting = true;
+    void hbPokerStartHand('threecard', {
+      ante: snap.ante,
+      pairPlus: snap.pairPlus,
+      sixCard: snap.sixCard,
+      jackpot: snap.jackpotBet,
+    }).then((result) => {
+      this.hbStarting = false;
+      if (!this.scene.isActive('game')) {
+        return;
+      }
+      if (result !== null) {
+        this.session.setNextDeck(
+          hbTcpDeck(result.playerCards, result.dealerCards, result.communityCards, snap.jackpotBet) as Card[],
+        );
+      }
+      this.dealStart();
+    });
+    return true;
+  }
+
+  /** HB Casino Club: a locked hand's Play/fold locks server-side
+   *  first; only then do the dealer/JP cards reveal and the
+   *  original settlement run. A local hand decides as before. */
+  private onDecision(folded: boolean): boolean {
+    if (this.hbDeciding) {
+      return false;
+    }
+    if (!hbPokerHasLockedHand('threecard')) {
+      return this.act(() => (folded ? this.session.fold() : this.session.playHand()));
+    }
+    this.hbDeciding = true;
+    void hbPokerDecideHand('threecard', folded ? 'fold' : 'play').then((reveal) => {
+      this.hbDeciding = false;
+      if (!this.scene.isActive('game') || reveal === null) {
+        return;
+      }
+      this.session.hbReveal(reveal.dealerCards as Card[], reveal.communityCards as Card[]);
+      this.act(() => (folded ? this.session.fold() : this.session.playHand()));
+    });
+    return true;
+  }
+
+  private dealStart(): boolean {
     const before = this.session.snapshot();
     const result = this.session.start();
     if (!result.ok) {
@@ -797,7 +905,7 @@ export class GameScene extends Phaser.Scene {
       this.communityLabel.setVisible(false);
     } else {
       this.renderCards(this.dealerCardsLayer, snap.dealerCards, this.dealerRevealed);
-      // 要咪牌時，玩家的牌在桌上保持背面，拿起來後才看得到第一張
+      // 要瞇牌時，玩家的牌在桌上保持背面，拿起來後才看得到第一張
       this.renderCards(this.playerCardsLayer, snap.playerCards, this.cardsRevealed);
       this.playerCardsLayer.setVisible(!this.squeeze?.visible);
     }
@@ -996,6 +1104,9 @@ export class GameScene extends Phaser.Scene {
           layer.setVisible(true);
           this.playerCardsLayer.setVisible(true);
           this.revealing = null;
+          // Reveal large cards are back on the table as small
+          // textures; free the large ones before payout.
+          releaseLargeCardTextures(this);
           onDone();
         },
       });

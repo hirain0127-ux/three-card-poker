@@ -5,13 +5,13 @@ export const AUTO_SQUEEZE_DELAY_MS = 900;
 
 interface AutoSqueezeHooks {
   delay: (ms: number, run: () => void) => void;
-  /** 拿起三張牌進入咪牌。 */
+  /** 拿起三張牌進入瞇牌。 */
   openSqueeze: () => void;
-  /** 不咪牌，直接亮出玩家的牌。 */
+  /** 不瞇牌，直接亮出玩家的牌。 */
   showCards: () => void;
 }
 
-/** 發完牌自動拿起牌進咪牌，玩家不用再點任何東西。 */
+/** 發完牌自動拿起牌進瞇牌，玩家不用再點任何東西。 */
 export class AutoSqueeze {
   private waiting = false;
   private deal = 0;

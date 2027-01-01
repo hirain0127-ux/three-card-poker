@@ -3,7 +3,7 @@ import { GAME_WIDTH, MAX_GAME_HEIGHT } from '../config/game';
 import { RENDER_SCALE } from './hiDpi';
 import { SingleTap } from './tableGestures';
 
-/** 上方那排按鈕（咪牌、賠率、規則、重置）的中心 y 與高度。 */
+/** 上方那排按鈕（賠率、規則）的中心 y 與高度。 */
 export const HUD_BAR = { y: 36, h: 44 } as const;
 
 /**

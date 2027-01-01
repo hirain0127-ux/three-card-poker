@@ -3,7 +3,7 @@ import { breakdownAmount } from './chips';
 import { signedAmount } from './format';
 import type { SessionSnapshot } from '../game/session';
 import type { SettledSpot, SettlementSummary, Verdict } from './settlement';
-import { SHARED_COLLECT, SHARED_PAYOUT } from './sharedLayout';
+import { SHARED_BALANCE, SHARED_COLLECT, SHARED_FOOTER, SHARED_PAYOUT } from './sharedLayout';
 import type { TableLayout } from './tableLayout';
 
 export const {
@@ -96,18 +96,24 @@ export function pushLabelX(l: TableLayout, spot: SettledSpot): number {
 }
 
 /**
- * 每一注的派彩放哪（決策者 2026-12-30 16:30）：Pair Plus、Ante、Play 與 Ante Bonus 在左，6 Card 在右，
- * 金額緊貼在籌碼下方。左側分兩欄：靠注區的是 Ante 與 Play，外側是 Pair Plus 與 Ante Bonus。
- * 有發 JP 牌時，Pair Plus 正左邊被牌佔住，改放牌的正下方。
+ * 每一注的派彩放哪（決策者 2026-12-30 16:30；2027-01-01 重新校正）：
+ * 金額緊貼在籌碼下方，整組只落在空位上。下方整組（籌碼盤、餘額框、
+ * 按鈕列、收回浮字）上移 88 單位預留導覽安全距離後，舊位置的 Play 與
+ * Ante Bonus 派彩會壓到餘額框／按鈕、收回時跟「+收回總額」浮字重疊，
+ * 6 Card 的籌碼與金額會碰到右下籌碼盤，所以重新排：
+ * Pair Plus 在左外側（有發 JP 牌時改放 JP 牌正下方）、Ante 在左內側貼著
+ * 菱形左尖、Ante Bonus 在左下空位（Pair Plus 與 Ante 之間錯開的欄位，
+ * 金額下緣不碰餘額框）、Play 改放 Play 方框右邊的空位、6 Card 在圓圈
+ * 右下、金額靠右對齊不伸進籌碼盤。JP 派彩放圓盤上，金額在圓盤上半部。
  */
-export function payoutPlaces(l: TableLayout, jpCards: boolean): Record<SettledSpot, PayoutPlace> {
+export function payoutPlaces(l: TableLayout, jpCards: boolean, stageHeight: number): Record<SettledSpot, PayoutPlace> {
   const half = payoutChipSize(l.radius) * 0.4375;
   const rise = (PAYOUT_PILE_MAX - 1) * PAYOUT_LIFT;
   /** 金額的半高，含描邊。 */
   const textHalf = Math.ceil(PAYOUT_TEXT.win * 0.36 + PAYOUT_TEXT.stroke / 2);
   const tagHalf = 11;
-  /** 桌面可以放字的左右邊界，以及左側兩欄的分界。 */
-  const [edgeL, edgeR, outer] = [24, 698, 144];
+  /** 桌面可以放字的左邊界。 */
+  const edgeL = 24;
   /** 疊滿時上緣剛好在 top 之下的底座位置。 */
   const below = (top: number): number => top + 2 + rise + half;
   const textUnder = (chipY: number): number => chipY + half + 2 + textHalf;
@@ -118,19 +124,43 @@ export function payoutPlaces(l: TableLayout, jpCards: boolean): Record<SettledSp
   });
 
   const pairBottom = l.pair.y + l.radius;
-  const playLeft = 360 - l.play.box / 2 - 6;
-  const ante = leftOf(360 - l.diamondHalf - 6, Math.max(l.anteY, below(pairBottom)), outer + 4, playLeft);
-  const play = leftOf(playLeft, Math.max(l.play.y, below(ante.text.y + textHalf)), outer + 4);
+  // Ante 貼著菱形左尖，金額寬度讓開左下 Ante Bonus 的欄位。
+  const anteTip = 360 - l.diamondHalf;
+  const bonusRight = 155 + half;
+  const anteTextRight = Math.min(anteTip, 360 - l.play.box / 2 - 4);
+  const ante = leftOf(anteTip, Math.max(l.anteY, below(pairBottom)), bonusRight + 6, anteTextRight);
+  // Play 放方框右邊的空位：左邊是方框、右邊離籌碼盤還有一段，
+  // 金額下緣離按鈕列上方還有空檔。
+  const playRight = 360 + l.play.box / 2 + 6 + half * 2;
+  const play: PayoutPlace = {
+    chip: { x: playRight - half, y: l.play.y },
+    text: { x: playRight, y: textUnder(l.play.y), originX: 1, maxW: 140 },
+  };
 
   const jpBottom = l.jpCards.y + (l.cardHeight * l.jpCards.scale) / 2;
-  const underCards = leftOf(outer, below(jpBottom), edgeL);
+  // 有 JP 牌時 Pair Plus 放牌的正下方，欄位往左靠，讓開 Ante Bonus。
+  const underCards = leftOf(84 + half, below(jpBottom), edgeL, 120);
   const pairPlus = jpCards ? underCards : leftOf(l.pair.x - l.radius - 6, l.pair.y, edgeL);
-  // Ante Bonus 多一行名稱，位置不隨有沒有 JP 牌改變
-  const bonusY = Math.max(play.chip.y - half, below(underCards.text.y + textHalf));
+  // Ante Bonus 多一行名稱，位置不隨有沒有 JP 牌改變：左下空位，
+  // 金額下緣停在餘額框上方，籌碼與名稱不進收回浮字的範圍。
+  const balanceTop = stageHeight - SHARED_BALANCE.fromBottom - SHARED_BALANCE.h / 2;
+  const bonusY = Math.min(l.anteY + 64, balanceTop - 102);
   const tagY = bonusY + half + 1 + tagHalf;
-  const bonus = leftOf(outer, bonusY, edgeL);
+  const bonus = leftOf(bonusRight, bonusY, edgeL);
 
-  const sixX = l.sixCard.x + l.radius + 6;
+  // 6 Card 在圓圈右下：籌碼往下錯開圓圈，金額靠右對齊在籌碼盤左邊，
+  // 不再往右伸進籌碼盤。舞台較矮時籌碼盤第一顆就在旁邊，籌碼再往左收。
+  const sixChipY = l.sixCard.y + 16;
+  const tray = SHARED_FOOTER.chips;
+  const trayTopY = stageHeight - (tray.fromBottom[0] ?? 484);
+  const trayDiscHalf = (tray.selectedSize * 0.875) / 2;
+  const trayDy = Math.abs(trayTopY - sixChipY);
+  const trayClearX =
+    trayDy < half + trayDiscHalf
+      ? tray.x - Math.sqrt((half + trayDiscHalf) ** 2 - trayDy ** 2)
+      : Number.POSITIVE_INFINITY;
+  const sixChipX = Math.min(l.sixCard.x + l.radius + 6 + half, trayClearX);
+  const sixTextRight = Math.min(sixChipX + half, tray.x - trayDiscHalf - 6);
   const discTop = l.jpY - l.radius;
   return {
     ante,
@@ -138,8 +168,8 @@ export function payoutPlaces(l: TableLayout, jpCards: boolean): Record<SettledSp
     anteBonus: { ...bonus, text: { ...bonus.text, y: tagY + tagHalf + textHalf }, tagY },
     pairPlus,
     sixCard: {
-      chip: { x: sixX + half, y: l.sixCard.y },
-      text: { x: sixX, y: textUnder(l.sixCard.y), originX: 0, maxW: edgeR - sixX },
+      chip: { x: sixChipX, y: sixChipY },
+      text: { x: sixTextRight, y: textUnder(sixChipY), originX: 1, maxW: 150 },
     },
     // JP 圓盤的注開局就收走了，派彩放在圓盤上；金額放圓盤上半部，兩旁的圓圈在那個高度還沒開始變寬
     jackpot: {

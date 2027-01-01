@@ -12,7 +12,6 @@ import {
   JACKPOT_SEED,
   JACKPOT_WAGER,
   MIN_BET,
-  STARTING_BANKROLL,
   formatAmount,
 } from '../config/game';
 import { HAND3_NAME } from '../rules/hand3';
@@ -52,22 +51,24 @@ export class RulesScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.add.rectangle(360, GAME_HEIGHT - 48, 720, 96, 0x0d3b28).setDepth(5);
-    addButton(this, 360, GAME_HEIGHT - 48, 220, 60, '返回遊戲', () => {
+    // 返回鍵跟牌桌下排一起上移 88 單位預留系統導覽安全距離
+    // （2026-12-31），不然 21:9 手機上會被導覽列壓住回不去。
+    this.add.rectangle(360, GAME_HEIGHT - 136, 720, 96, 0x0d3b28).setDepth(5);
+    addButton(this, 360, GAME_HEIGHT - 136, 220, 60, '返回遊戲', () => {
       this.scene.stop();
       this.scene.resume('game');
     }, 'close').container.setDepth(6);
 
     const lines = [
       '玩家對莊家，使用虛擬籌碼，不涉及真錢。',
-      `起始籌碼 ${formatAmount(STARTING_BANKROLL)}，可一鍵重置。`,
+      '籌碼是 HB籌碼，靠跳一跳、砰砰柳丁賺，不能重置。',
       '先選籌碼（100 / 500 / 1000），再點注區加碼。',
       `每個有押的注區至少 ${formatAmount(MIN_BET)}，且須為 ${formatAmount(MIN_BET)} 的倍數。`,
       '可只下 Ante 或只下 Pair Plus，但至少要下一注。JP 與 6-Card Bonus 可選擇是否參加。',
       '6-Card Bonus 須先有 Ante 或 Pair Plus，最低 100。',
       '押注完成後按「開始」才發牌。結算後可用「重複下注」。',
       '點開的牌可再點一次放大查看牌面。',
-      '可切換「咪牌」或「直接開牌」。三張牌蓋著發，發完自動拿起來看第一張，往右慢慢拉，',
+      '三張牌蓋著發，發完自動拿起來瞇牌看第一張，往右慢慢拉，',
       '第二張的數字露出約三分之二時會卡一下，繼續拉就看到第三張。',
       '快速右滑或按「全部打開」結束。',
       '',
