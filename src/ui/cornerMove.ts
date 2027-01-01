@@ -2,8 +2,11 @@
 import { DEFAULT_CORNER_CONFIG } from '../sideSqueeze/corner';
 import { CORNER_STACK_RIGHT, STACK_RIGHT } from './sideLayout';
 
-/** 每一段結束的時間（毫秒）：收齊、右手滑出、右手伸回牌下、輕拉出白邊。 */
-export const CROSS = { gather: 220, out: 360, back: 540, nudge: 660 } as const;
+/**
+ * 每一段結束的時間（毫秒）：收齊、右手滑出、右手伸回牌下、輕拉出白邊。
+ * 分鏡原本共 660，決策者 2027-01-01 19:59 說太快，每一段都加倍。
+ */
+export const CROSS = { gather: 440, out: 720, back: 1080, nudge: 1320 } as const;
 
 /** 右手要完全離開畫面才換圖，不能看到切換。 */
 const OUT = { x: 480, y: 70, rotation: 18 };

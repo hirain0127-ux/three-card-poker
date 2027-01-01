@@ -629,7 +629,7 @@ describe('the corner squeeze', () => {
     const gap = left.x - table.layer.x;
     table.doubleTap();
     const cross = table.scene.tweened[0]!;
-    expect(cross.duration).toBe(660);
+    expect(cross.duration).toBe(1320);
     const grips = new Set<string>();
     let covered = pullOf(table);
     for (let ms = 0; ms <= CROSS.nudge; ms += 10) {
