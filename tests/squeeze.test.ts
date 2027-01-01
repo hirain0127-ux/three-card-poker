@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   SQUEEZE_INDEX_RATIO,
   SQUEEZE_MAX_PEEK_RATIO,
+  SQUEEZE_TRAVEL,
   SQUEEZE_EDGE_INSET,
   SQUEEZE_TILT_DEG,
 } from '../src/config/game';
@@ -9,6 +10,7 @@ import {
   DEFAULT_SQUEEZE_CONFIG,
   FlingTracker,
   catchRatioFor,
+  numberRatioFor,
   createSqueezeState,
   dragSqueeze,
   finishSqueeze,
@@ -24,7 +26,7 @@ import { EDGE_INSET } from '../src/ui/cardArt/cardFaces';
 import { BODY_LEFT, indexNumberBox, indexSuitBox } from '../src/ui/cardArt/cardLayout';
 import { indexOutline, type Point } from './indexOutline';
 
-const config: SqueezeConfig = { cardWidth: 300, catchRatio: 0.15, indexRatio: 0.2, maxPeekRatio: 0.25, catchPauseMs: 150 };
+const config: SqueezeConfig = { cardWidth: 300, catchRatio: 0.15, indexRatio: 0.2, maxPeekRatio: 0.25, travel: 1, catchPauseMs: 150 };
 
 const closeTo = (value: number): unknown => expect.closeTo(value, 6);
 
@@ -50,6 +52,25 @@ describe('squeeze settings', () => {
     expect(SQUEEZE_MAX_PEEK_RATIO).toBeGreaterThan(widest);
     expect(SQUEEZE_INDEX_RATIO).toBeLessThan(BODY_LEFT / 750);
     expect(SQUEEZE_MAX_PEEK_RATIO).toBeLessThanOrEqual(BODY_LEFT / 750 + 1e-9);
+  });
+});
+
+describe('how far the first card is pulled', () => {
+  const pulled = (travel: number): SqueezeState =>
+    slowPull(createSqueezeState(), 1000, 0, { ...DEFAULT_SQUEEZE_CONFIG, cardWidth: 472, travel }).state;
+
+  it('goes 1.4 times as far as before, from 134 to 188 of the 720 wide stage', () => {
+    expect(SQUEEZE_TRAVEL).toBe(1.4);
+    expect(pulled(1).card1X).toBeCloseTo(134.05, 2);
+    expect(pulled(SQUEEZE_TRAVEL).card1X).toBeCloseTo(187.67, 2);
+  });
+
+  it('shows no more of the third card than before, only later', () => {
+    expect(peekWidth(pulled(SQUEEZE_TRAVEL)).third).toBeCloseTo(peekWidth(pulled(1)).third, 6);
+    const cfg = { ...DEFAULT_SQUEEZE_CONFIG, cardWidth: 472 };
+    const atOldEnd = slowPull(createSqueezeState(), 150, 0, cfg).state;
+    expect(isFullyPeeked(atOldEnd, cfg)).toBe(false);
+    expect(isFullyPeeked(pulled(SQUEEZE_TRAVEL), cfg)).toBe(true);
   });
 });
 
@@ -102,6 +123,20 @@ describe('pulling to the right', () => {
   });
 });
 
+describe('showing the second number before changing the way of squeezing', () => {
+  it.each([...RANKS])('pulls just far enough for the whole number, rank %i', (rank) => {
+    const cfg = configFor(rank);
+    const at = (ratio: number): SqueezeState => ({ ...createSqueezeState(), card1X: cfg.cardWidth * ratio });
+    const ratio = numberRatioFor(rank);
+    const number = indexOutline(rank);
+    expect(numberShown(number, at(ratio), cfg)).toBe(1);
+    // 再少一點就不完整，沒有多拉；也還在加長後的行程裡
+    expect(ratio * 750).toBeLessThan(indexNumberBox(rank).right + 12);
+    expect(ratio).toBeGreaterThan(catchRatioFor(rank));
+    expect(ratio).toBeLessThan((cfg.indexRatio + cfg.maxPeekRatio) * cfg.travel);
+  });
+});
+
 describe('second card at the catch', () => {
   it.each([...RANKS])('shows 63 to 67 percent of the drawn number, rank %i', (rank) => {
     const cfg = configFor(rank);
@@ -124,7 +159,7 @@ describe('second card at the catch', () => {
       const number = indexOutline(rank);
       let state = tickSqueeze(dragSqueeze(createSqueezeState(), 400, 0, cfg), 1000, cfg);
       let last = numberShown(number, state, cfg);
-      for (let step = 0; step < 60; step += 1) {
+      for (let step = 0; step < 90; step += 1) {
         state = dragSqueeze(state, 2, 1016 + step * 16, cfg);
         const shown = numberShown(number, state, cfg);
         expect(shown).toBeGreaterThanOrEqual(last - 1e-9);

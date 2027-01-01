@@ -8,6 +8,7 @@ import {
   SQUEEZE_INDEX_RATIO,
   SQUEEZE_MAX_PEEK_RATIO,
   SQUEEZE_TILT_DEG,
+  SQUEEZE_TRAVEL,
 } from '../config/game';
 import {
   FlingTracker,
@@ -17,6 +18,7 @@ import {
   finishSqueeze,
   isFullyPeeked,
   levelOffset,
+  numberRatioFor,
   tickSqueeze,
   type SqueezeConfig,
   type SqueezeState,
@@ -64,8 +66,7 @@ const CARD_CENTER = { x: 353, y: 455 + VIDEO_TOP };
  */
 const LAST = 'landscape';
 const GATHER_MS = 420;
-/** 還沒看到第二張就換咪法時，先把第一張拉開這麼多（牌寬比例），停一下給玩家看第二張。 */
-const SECOND_SPREAD = 0.6;
+/** 還沒看到第二張就換咪法時，先拉到剛好看見第二張的數字，停一下再收起來。 */
 const SECOND_OPEN_MS = 260;
 const SECOND_LOOK_MS = 500;
 const COVER_MS = 140;
@@ -111,6 +112,7 @@ const CONFIG: SqueezeConfig = {
   catchRatio: catchRatioFor(14),
   indexRatio: SQUEEZE_INDEX_RATIO,
   maxPeekRatio: SQUEEZE_MAX_PEEK_RATIO,
+  travel: SQUEEZE_TRAVEL,
   catchPauseMs: SQUEEZE_CATCH_PAUSE_MS,
 };
 
@@ -601,7 +603,7 @@ export class SqueezeView {
     } else if (this.state.catchTriggered) {
       this.startGather();
     } else {
-      this.openSecond();
+      this.showSecondNumber();
     }
   }
 
@@ -626,11 +628,12 @@ export class SqueezeView {
     }
   }
 
-  /** 還沒看到第二張就要換咪法：第一張往右拉開，給玩家看一下第二張，再收攏。 */
-  private openSecond(): void {
+  /** 還沒看到第二張就要換咪法：只拉到剛好看見第二張的數字，停一下再收攏，不整個拉開。 */
+  private showSecondNumber(): void {
     this.mode = 'gather';
     this.dragging = false;
     const from = this.state.card1X;
+    const to = CARD_WIDTH * numberRatioFor(this.cards[1]!.rank);
     const anim = { progress: 0 };
     this.scene.tweens.add({
       targets: anim,
@@ -639,7 +642,7 @@ export class SqueezeView {
       ease: 'Cubic.easeOut',
       onUpdate: () => {
         if (this.mode !== 'gather') return;
-        this.state = { ...this.state, card1X: lerp(from, CARD_WIDTH * SECOND_SPREAD, anim.progress) };
+        this.state = { ...this.state, card1X: lerp(from, to, anim.progress) };
         this.layout();
       },
       onComplete: () => {
@@ -902,6 +905,8 @@ export class SqueezeView {
         targets: image,
         x: (slot - 1) * (CARD_DISPLAY_WIDTH + tableGap),
         y: 0,
+        // 邊咪時轉過來放的牌，回牌桌時轉正
+        rotation: 0,
         scaleX: scale,
         scaleY: scale,
         duration: 380,

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_WIDTH } from '../src/config/game';
-import { RANKS, SUITS } from '../src/rules/cards';
-import { sideFace } from '../src/sideSqueeze/cardFace';
-import { DEFAULT_SIDE_CONFIG, revealSteps } from '../src/sideSqueeze/core';
+import { RANKS, SUITS, type Rank } from '../src/rules/cards';
+import { sideFace, turnsForSide } from '../src/sideSqueeze/cardFace';
+import { DEFAULT_SIDE_CONFIG, revealSteps, turnedFace } from '../src/sideSqueeze/core';
 import { SIDE_CARD, SIDE_COVERS, cornerPatch, sidePose } from '../src/ui/sideLayout';
 
 const edge = sidePose().x + SIDE_CARD.length / 2;
@@ -57,6 +57,37 @@ describe('the paper patch over the corner that comes out first', () => {
       const farCornerFrom = (card.height - card.corners[0].bottom) / card.height;
       expect(farCornerFrom).toBeGreaterThan(DEFAULT_SIDE_CONFIG.openAt);
       expect(revealSteps(card).at(-1)!.kind).toBe('corner');
+    }
+  });
+});
+
+describe('which way round the third card lies', () => {
+  const middles = (rank: Rank) =>
+    revealSteps(sideFace({ rank, suit: 's' })).filter(({ kind }) => kind === 'middle').map(({ from }) => from);
+
+  it('shows the single middle pip of the 7 first, where the 8 shows its first one', () => {
+    expect(middles(7)).toHaveLength(1);
+    expect(middles(8)).toHaveLength(2);
+    expect(middles(7)[0]).toBeCloseTo(middles(8)[0]!, 6);
+    // 第一卡點之後、第二卡點之前就看到；要過了第二卡點才知道有沒有第二顆
+    const [first, second] = DEFAULT_SIDE_CONFIG.stops;
+    expect(middles(7)[0]).toBeGreaterThan(first!.at);
+    expect(middles(7)[0]).toBeLessThan(second!.at);
+    expect(middles(8)[1]).toBeGreaterThan(second!.at);
+  });
+
+  it('turns the 7 and nothing else', () => {
+    for (const suit of SUITS) {
+      expect(RANKS.filter((rank) => turnsForSide({ rank, suit }))).toEqual([7]);
+    }
+  });
+
+  it('needs no turn for the others: turned round, their middle pips come out at the same places', () => {
+    for (const rank of RANKS.filter((each) => each !== 7 && each <= 10)) {
+      const face = sideFace({ rank, suit: 's' });
+      const middle = (from: typeof face) =>
+        revealSteps(from).filter(({ kind }) => kind === 'middle').map(({ from: at }) => Number(at.toFixed(6)));
+      expect(middle(turnedFace(face))).toEqual(middle(face));
     }
   });
 });

@@ -145,6 +145,21 @@ export interface SideFace {
   corners: readonly [SideBox, SideBox];
 }
 
+/** 整張牌轉 180 度之後的牌面。角標本來就兩頭對稱，位置不變。 */
+export function turnedFace(face: SideFace): SideFace {
+  const turn = ({ left, right, top, bottom }: SideBox): SideBox => ({
+    left: face.width - right,
+    right: face.width - left,
+    top: face.height - bottom,
+    bottom: face.height - top,
+  });
+  return {
+    ...face,
+    marks: face.marks.map(({ kind, box }) => ({ kind, box: turn(box) })),
+    corners: [turn(face.corners[1]), turn(face.corners[0])],
+  };
+}
+
 export interface RevealStep {
   kind: SideMark['kind'] | 'corner';
   /** 同時出現幾個。 */

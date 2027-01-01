@@ -169,7 +169,8 @@ describe('what each card shows, in order', () => {
   it.each([...SUITS])('keeps the second middle pip for after the second stop, suit %s', (suit) => {
     const middles = (rank: Rank) => [first!.at, second!.at, CONFIG.openAt].map((pull) => seenBy(rank, 'middle', pull, suit));
     expect(middles(6)).toEqual([0, 0, 0]);
-    expect(middles(7)).toEqual([0, 0, 1]);
+    // 7 轉過來放：先看到單獨那一顆，過了第二卡點還是一顆才知道不是 8
+    expect(middles(7)).toEqual([0, 1, 1]);
     expect(middles(8)).toEqual([0, 1, 2]);
     expect(middles(9)).toEqual([0, 1, 1]);
     expect(middles(10)).toEqual([0, 1, 2]);

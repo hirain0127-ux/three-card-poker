@@ -7,6 +7,7 @@ import {
   SQUEEZE_FLING_WINDOW_MS,
   SQUEEZE_INDEX_RATIO,
   SQUEEZE_MAX_PEEK_RATIO,
+  SQUEEZE_TRAVEL,
 } from '../config/game';
 import type { Rank } from '../rules/cards';
 import { FACE_WIDTH, indexNumberBox } from '../ui/cardArt/cardLayout';
@@ -23,9 +24,11 @@ export interface SqueezeConfig {
   cardWidth: number;
   /** 第一張往右拉多遠會卡住（牌寬比例），依第二張的點數而定，見 catchRatioFor。 */
   catchRatio: number;
-  /** 第二張最後露出的牌寬比例，數字完整可見。 */
+  /** 完整露出角標所需的牌寬比例；行程倍率是 1 時，也是第二張最後露出的比例。 */
   indexRatio: number;
   maxPeekRatio: number;
+  /** 第一張最遠拉到 (indexRatio + maxPeekRatio) 的幾倍。 */
+  travel: number;
   catchPauseMs: number;
 }
 
@@ -45,11 +48,17 @@ export function catchRatioFor(secondRank: Rank): number {
   return (left + (right - left) * SQUEEZE_CATCH_PORTIONS[secondRank]) / FACE_WIDTH - SQUEEZE_EDGE_INSET;
 }
 
+/** 第一張要拉多遠，第二張的數字才剛好整個看得到：數字右緣再留一點牌邊陰影的寬度。 */
+export function numberRatioFor(secondRank: Rank): number {
+  return (indexNumberBox(secondRank).right + 8) / FACE_WIDTH;
+}
+
 export const DEFAULT_SQUEEZE_CONFIG: SqueezeConfig = {
   cardWidth: 450,
   catchRatio: catchRatioFor(14),
   indexRatio: SQUEEZE_INDEX_RATIO,
   maxPeekRatio: SQUEEZE_MAX_PEEK_RATIO,
+  travel: SQUEEZE_TRAVEL,
   catchPauseMs: SQUEEZE_CATCH_PAUSE_MS,
 };
 
@@ -102,7 +111,7 @@ export function dragSqueeze(
 
   const catchAt = config.cardWidth * config.catchRatio;
   const thirdMax = config.cardWidth * config.maxPeekRatio;
-  const furthest = config.cardWidth * config.indexRatio + thirdMax;
+  const furthest = config.cardWidth * (config.indexRatio + config.maxPeekRatio) * config.travel;
   const pull = Math.min(furthest, Math.max(0, current.card1X + deltaX));
 
   if (!current.catchTriggered && pull >= catchAt) {
