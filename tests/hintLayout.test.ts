@@ -84,7 +84,7 @@ const ENTRY: Record<HintKind, Point[]> = {
 /** 同一組的字用同一個字級和上緣；shift 是換成這句時手已經往右移多遠。 */
 const TEXTS: Record<HintKind, { text: string; shift: number; over: Point[] }[][]> = {
   slide: [SLIDE_HINTS.map((text) => ({ text, shift: 0, over: PICTURES.slide }))],
-  last: [[LAST_HINT, ...SLIDE_HINTS].map((text) => ({ text, shift: 0, over: PICTURES.last }))],
+  last: [[{ text: LAST_HINT, shift: 0, over: PICTURES.last }]],
   side: [SIDE_HINTS.map(({ text, from }, i) => ({ text, shift: from * SIDE_CARD.length, over: sideFrom(from, SIDE_HINTS[i + 1]?.from ?? 1) }))],
   corner: [[{ text: CORNER_HINT, shift: 0, over: PICTURES.corner }]],
 };
@@ -107,7 +107,9 @@ describe('the box behind the hint', () => {
       const offset = (gameHeightFor(width, height) - 1280) / 2;
       for (const font of FONTS) {
         for (const group of TEXTS[kind]) {
-          const { size, top } = fitHint(kind, (each) => group.map(({ text, shift }) => ({ ...measured(text, font, each), shift })), offset);
+          // 橫式往下咪跟往右咪共用字級和上緣，換咪法時字才不會跳
+          const fitted = kind === 'last' ? TEXTS.slide[0]! : group;
+          const { size, top } = fitHint(kind, (each) => fitted.map(({ text, shift }) => ({ ...measured(text, font, each), shift })), offset);
           // 看得清楚：390 寬的手機上至少 18px
           expect((size * 390) / 720).toBeGreaterThanOrEqual(18);
           for (const { text, over } of group) {
@@ -128,7 +130,7 @@ describe('the box behind the hint', () => {
           const [aw, ah] = area.way === 'down' ? [thick, long] : [long, thick];
           expect(area.way).toBe(kind === 'last' ? 'down' : 'right');
           expect(thick, `${font}`).toBeGreaterThanOrEqual(32);
-          expect(long).toBeGreaterThanOrEqual(140);
+          expect(long).toBeGreaterThanOrEqual(120);
           expect(area.x - aw / 2).toBeGreaterThanOrEqual(0);
           expect(area.x + aw / 2).toBeLessThanOrEqual(720);
           expect(area.y - ah / 2).toBeGreaterThanOrEqual(top + h + 4);

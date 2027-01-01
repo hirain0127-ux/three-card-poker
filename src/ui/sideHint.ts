@@ -35,5 +35,5 @@ export const SIDE_HINTS = (['sides', 'first', 'second'] as const).map((phase, in
 const CHANGE = `點兩下換咪牌方式\n${FAST_OPEN}`;
 /** 往右咪：還沒看到第二張、看到之後、三張都看過。 */
 export const SLIDE_HINTS = [CHANGE, `看第三張\n${CHANGE}`, `點兩下開牌\n${FAST_OPEN}`] as const;
-/** 橫式往下咪。 */
-export const LAST_HINT = CHANGE;
+/** 橫式往下咪。行數不能比往右咪最長的那句多，兩種共用字級和位置。 */
+export const LAST_HINT = `先看邊上花色\n${CHANGE}`;
