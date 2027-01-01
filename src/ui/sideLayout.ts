@@ -22,6 +22,14 @@ export function pullOf(dx: number): number {
   return (dx * PULL_RATE) / BASE_LENGTH;
 }
 
+/** 咪角要用幾倍的手指距離，拉出的才跟邊咪一樣多（決策者 2027-01-01 21:06）。 */
+const CORNER_FINGER = 3.5;
+
+/** 咪角時手指往右移 dx 是多少進度。角標只有一小段，照邊咪的靈敏度手指動一點就全出來了。 */
+export function cornerPullOf(dx: number): number {
+  return pullOf(dx) / CORNER_FINGER;
+}
+
 /**
  * 疊牌右緣在畫面上的 x。右手會把第三張往右帶 0.74 個牌長，
  * 所以整疊靠左、左半截在畫面外，第三張到揭曉前才不會出畫面。

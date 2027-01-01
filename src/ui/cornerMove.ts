@@ -4,9 +4,9 @@ import { CORNER_STACK_RIGHT, STACK_RIGHT } from './sideLayout';
 
 /**
  * 每一段結束的時間（毫秒）：收齊、右手滑出、右手伸回牌下、輕拉出白邊。
- * 分鏡原本共 660，決策者 2027-01-01 20:07 要最初的 1/4 速度，每一段都是 4 倍。
+ * 共 660，照分鏡。中間放慢過，決策者 2027-01-01 21:06 改回來：太快的是玩家自己拉的時候，見 cornerPullOf。
  */
-export const CROSS = { gather: 880, out: 1440, back: 2160, nudge: 2640 } as const;
+export const CROSS = { gather: 220, out: 360, back: 540, nudge: 660 } as const;
 
 /** 右手要完全離開畫面才換圖，不能看到切換。 */
 const OUT = { x: 480, y: 70, rotation: 18 };

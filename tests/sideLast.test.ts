@@ -627,7 +627,7 @@ describe('the corner squeeze', () => {
     const gap = left.x - table.layer.x;
     table.doubleTap();
     const cross = table.scene.tweened[0]!;
-    expect(cross.duration).toBe(2640);
+    expect(cross.duration).toBe(660);
     const grips = new Set<string>();
     let covered = pullOf(table);
     for (let ms = 0; ms <= CROSS.nudge; ms += 10) {
@@ -657,7 +657,10 @@ describe('the corner squeeze', () => {
     const { first, second, layer, press, move, scene, onDone } = table;
     const at = layer.x;
     press(300, 700);
-    for (let i = 0; i < 100; i += 1) move(3);
+    // 手指走 96，底牌才走 66；邊咪會走 230
+    for (let i = 0; i < 32; i += 1) move(3);
+    expect(pullOf(table) * SIDE_CARD.length).toBeCloseTo(0.02 * SIDE_CARD.length + 96 * (2.4 / 3.5), 6);
+    for (let i = 0; i < 68; i += 1) move(3);
     expect(pullOf(table)).toBeCloseTo(0.24, 6);
     expect([first.y, second.y, layer.x]).toEqual([0, 0, at]);
     for (let i = 0; i < 200; i += 1) move(-3);
@@ -676,6 +679,31 @@ describe('the corner squeeze', () => {
       table.scene.play();
       expect(table.onDone, `${step} per ${ms} ms`).toHaveBeenCalledTimes(opened);
     }
+  });
+
+  it('never takes a long slow pull for a swipe, however far the finger goes', () => {
+    for (const [step, ms] of [[3, 33], [6, 16], [12, 16]] as const) {
+      const table = setup();
+      enterCorner(table);
+      table.press(100, 700);
+      for (let moved = 0; moved < 600; moved += step) table.move(step, 0, ms);
+      table.release();
+      table.scene.play();
+      expect(pullOf(table)).toBeCloseTo(0.24, 6);
+      expect(table.onDone, `${step} per ${ms} ms`).not.toHaveBeenCalled();
+    }
+  });
+
+  it('judges a fast swipe by the finger, not by how far the card came', () => {
+    const table = setup();
+    enterCorner(table);
+    table.press(300, 700);
+    for (let i = 0; i < 5; i += 1) table.move(24, 0, 10);
+    // 牌還沒到停點，一樣直接開
+    expect(pullOf(table)).toBeLessThan(0.24);
+    table.release();
+    table.scene.play();
+    expect(table.onDone).toHaveBeenCalledTimes(1);
   });
 
   it('opens at once on a fast swipe made while the right hand is changing its grip', () => {

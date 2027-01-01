@@ -27,6 +27,7 @@ import {
   cornerPatch,
   leftHandAt,
   middlePatch,
+  cornerPullOf,
   pullOf,
   rightHandAt,
   sidePose,
@@ -181,7 +182,7 @@ export class SideLast {
       return false;
     }
     if (this.grip === 'corner') {
-      const pull = dragCorner(this.pull, pullOf(dx));
+      const pull = dragCorner(this.pull, cornerPullOf(dx));
       const reached = pull === DEFAULT_CORNER_CONFIG.stopAt && this.pull < pull;
       this.pull = pull;
       this.draw();
