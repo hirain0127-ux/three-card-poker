@@ -3,3 +3,6 @@ dist
 coverage
 *.local
 .DS_Store
+
+# 測試版：部署分支不追蹤主題手套（檔案保留），合併到 main 前要還原
+casino-integration/assets/gloveThemes/
