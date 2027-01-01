@@ -5,7 +5,7 @@ import { sideFace, uprightFace } from '../src/sideSqueeze/cardFace';
 import { turnedFace } from '../src/sideSqueeze/core';
 import { DEFAULT_CORNER_CONFIG, dragCorner } from '../src/sideSqueeze/corner';
 import { CROSS, crossFrame } from '../src/ui/cornerMove';
-import { CARD_EDGE, CORNER_STACK_RIGHT, HAND_ART, SIDE_CARD, STACK_RIGHT, leftHandAt, middlePatch, rightHandAt, sidePose } from '../src/ui/sideLayout';
+import { CARD_EDGE, CORNER_STACK_RIGHT, HAND_ART, SIDE_CARD, STACK_RIGHT, cornerPullOf, leftHandAt, middlePatch, pullOf, rightHandAt, sidePose } from '../src/ui/sideLayout';
 
 /** 右手實際輪廓的左緣（圖上的像素），圖框其餘是透明的。 */
 const LEFT_EDGE = {
@@ -23,15 +23,15 @@ function spanOf(art: (typeof HAND_ART)['side'], x: number, extra = 0): { left: n
 }
 
 describe('changing from the side squeeze to the corner squeeze', () => {
-  // 決策者 2027-01-01 20:07：最初的 660 毫秒太快，放慢到 1/4 速度
-  it('takes about 2.64 s, every part four times as long as at first, and pushes the card out over about 480 ms', () => {
-    expect(CROSS.nudge).toBe(2640);
+  // 決策者 2027-01-01 21:06：改回最初的 660 毫秒
+  it('takes 0.66 s, as on the storyboard, and pushes the card out over the last 120 ms', () => {
+    expect(CROSS.nudge).toBe(660);
     expect([CROSS.gather, CROSS.out - CROSS.gather, CROSS.back - CROSS.out, CROSS.nudge - CROSS.back]).toEqual(
-      [220, 140, 180, 120].map((ms) => ms * 4),
+      [220, 140, 180, 120],
     );
     // 底牌往外推只發生在最後這一段，推完剛好是白邊
-    expect(crossFrame(CROSS.nudge - 480, 0.5).pull).toBe(0);
-    expect(crossFrame(CROSS.nudge - 240, 0.5).pull).toBeCloseTo(0.01, 6);
+    expect(crossFrame(CROSS.nudge - 120, 0.5).pull).toBe(0);
+    expect(crossFrame(CROSS.nudge - 60, 0.5).pull).toBeCloseTo(0.01, 6);
     expect(crossFrame(CROSS.nudge, 0.5).pull).toBeCloseTo(0.02, 6);
   });
 
@@ -53,6 +53,16 @@ describe('changing from the side squeeze to the corner squeeze', () => {
         expect(rightHandAt(stack, pull).x + right.x + scale * x).toBeGreaterThan(GAME_WIDTH);
       }
     }
+  });
+
+  // 決策者 2027-01-01 21:06：手指往右一點就跑出很多，太靈敏
+  it('needs 3.5 times as much finger as the side squeeze to show the corner, and the finger still has room for it', () => {
+    const { nudge, stopAt } = DEFAULT_CORNER_CONFIG;
+    const finger = (stopAt - nudge) / cornerPullOf(1);
+    expect(finger).toBeCloseTo(((stopAt - nudge) / pullOf(1)) * 3.5, 6);
+    expect((finger * 390) / GAME_WIDTH).toBeCloseTo(104, 0);
+    // 從拇指的位置開始拉，到底的時候手指還在畫面裡
+    expect(rightHandAt(CORNER_STACK_RIGHT, nudge).x + finger).toBeLessThan(GAME_WIDTH);
   });
 
   it('ends with a white edge only: less than where the first number starts', () => {
